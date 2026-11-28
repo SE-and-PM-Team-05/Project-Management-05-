@@ -6,6 +6,7 @@ parse_check_input validates them; the result is the page of templates/checks/res
 {% block title %}New check – BizPartnerCheck{% endblock %}
 {% block content %}
 <h1>Check a business partner</h1>
+<p>Only the VAT number is required; the other fields are optional.</p>
 
 <form method="post">
   {% csrf_token %}

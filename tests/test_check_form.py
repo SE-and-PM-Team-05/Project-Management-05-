@@ -52,6 +52,13 @@ def test_form_and_api_give_the_same_result(client, db, vies):
     assert web_request.to_json()["partner"] == api_body["partner"]
 
 
+def test_vat_number_alone_is_enough(client, db, vies):
+    """REQ-FUNC-030, REQ-FUNC-042: the form, like the API, accepts a check with only a VAT number (SCRUM-93)."""
+    response = login(client, is_request_user=True).post(FORM_URL, {"vatNumber": "ATU12345678"})
+    assert "Partner check ATU12345678" in response.content.decode()
+    assert CheckRequest.objects.get().to_json()["partner"] == {"vatNumber": "ATU12345678"}
+
+
 def test_form_check_is_stored_as_web(client, db, vies):
     """REQ-FUNC-050: a form check is stored with channel "web" and no token name."""
     login(client, is_request_user=True).post(FORM_URL, {**VALID_INPUT, "reference": "PO-4711"})
