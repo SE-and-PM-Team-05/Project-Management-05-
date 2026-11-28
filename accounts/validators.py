@@ -35,7 +35,8 @@ EU_PREFIXES = {
 }
 # Format of each member state's VAT number, including the prefix, as published by the European
 # Commission for VIES (REQ-FUNC-031). Only the shape is checked here; VIES says whether it exists.
-# Compared with the VIES FAQ table "VAT identification number structure" (SCRUM-56, docs/sources/vies.md).
+# Checked against the VIES FAQ table "VAT identification number structure", via the EUIPO copy of it, because
+# the FAQ table itself could not be downloaded (SCRUM-56, docs/sources/vies.md).
 COUNTRY_FORMATS = {
     "AT": r"ATU\d{8}",
     "BE": r"BE[01]\d{9}",

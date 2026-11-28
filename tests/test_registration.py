@@ -112,7 +112,7 @@ def test_every_country_has_a_valid_example():
     ],
 )
 def test_malformed_vat_rejected(vat):
-    """Verifies REQ-FUNC-001."""
+    """REQ-FUNC-001, REQ-FUNC-031: numbers that don't fit the VIES structure table are rejected."""
     with pytest.raises(ValidationError):
         validate_vat_number(vat)
 
