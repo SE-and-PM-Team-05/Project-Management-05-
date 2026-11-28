@@ -37,8 +37,9 @@ Change this page in a pull request before changing the keys in code, so all thre
   VIES returned none (`matchedBy: "name"`).
 - TRUE: found and `status` is `"active"`.
 - FALSE: only when searched by FN: found and `"deleted"`, or not found. When nothing is found, `details` is empty.
-- A search by name never gives FALSE. Several matches are narrowed by the postcode VIES returns; if still several:
-  UNKNOWN / AMBIGUOUS_MATCH with `candidates`. No match: UNKNOWN / NO_DETAILS_FOUND, no `details`.
+- A search by name never gives FALSE. If several companies match, only those with the postcode VIES returns are
+  kept, unless none has it. Then exactly one active match: TRUE. Several left: UNKNOWN / AMBIGUOUS_MATCH with
+  `candidates`. Only deleted matches, or no match: UNKNOWN / NO_DETAILS_FOUND, no `details`.
 - `status` has only these two values. Any other state the register reports (for example a company in
   liquidation) is still a registration, so `status` is `"active"` and the register's own wording goes in
   `statusText` (string, only in that case).
@@ -118,5 +119,3 @@ use this as test data for the result page before the adapters exist.
 
 - The example values (license codes, GISA number format) are made up. Antonia and Maryam replace them with real
   ones after the first live lookup (SCRUM-80, SCRUM-84) and note the register field each key comes from.
-- SRS Appendix B shows `"fn"` in the `inCompanyRegister` example. It is informative only; it should be changed to
-  `companyRegisterNumber` the next time the SRS is updated.
