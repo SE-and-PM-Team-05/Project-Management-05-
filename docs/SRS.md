@@ -1,7 +1,7 @@
 # Software Requirements Specification
 ## For BizPartnerCheck
 
-Version 2.12 (combined team version)  
+Version 2.13 (combined team version)  
 Prepared by Luka Herceg, Elias Hoffstadt, WŚ and Tony  
 Practical Projects 2026/27  
 2026-10-22
@@ -32,7 +32,7 @@ Practical Projects 2026/27
 | Team | 2026-11-26 | FUNC-004: a VIES error code such as `INVALID_INPUT` at registration counts as "VIES unavailable" (organization registered, marked "VAT unverified"), not as an invalid number (review of the SCRUM-52 PR) | 2.10 |
 | Team | 2026-11-26 | SEC-004: the admin login's failed-login counter is kept in a database table (`accounts.LoginFailure`) instead of Django's cache, so simultaneous failures are each counted (review of the SCRUM-54 PR) | 2.10 |
 | Team | 2026-11-28 | Customer decision (28.11.): the Firmenbuch cannot be searched by VAT number, only by FN or company name, so a check runs VIES first and uses the name VIES returns: the Firmenbuch is searched by FN, else by that name; the BMF check also matches by the VIES name and by the FN found in the Firmenbuch. A name search never gives "not registered". Impact: FUNC-033, FUNC-035, FUNC-039, INT-013 (time budget of dependent checks), UC-04 step 4, the Firmenbuch and BMF rows in 3.1.3, A1, OD-01, OD-06, Appendix B example, Appendix C C-14; the checks no longer all run in parallel (SCRUM-43, SCRUM-93, SCRUM-96, SCRUM-97) | 2.11 |
-| Luka Herceg | 2026-11-28 | INT-006 added: after login every page the user's roles allow is reachable from the menu, because the team page could only be reached by typing its address. Impact: one new UI requirement in Sprint 3; traced to UN-02 and UN-04 (3.1.1, 2.8, traceability matrix; SCRUM-95) | 2.12 |
+| Luka Herceg | 2026-11-28 | INT-006 added: after login every page the user's roles allow is reachable from the menu, because the team page could only be reached by typing its address. Impact: one new UI requirement in Sprint 3; traced to UN-02 and UN-04 (3.1.1, 2.8, traceability matrix; SCRUM-95) | 2.13 |
 
 ## 1. Introduction
 BizPartnerCheck is a multi-tenant web service that runs the due-diligence checks a construction company must perform on a prospective business partner in one request, and stores the result as evidence. Section 1 states purpose, scope and process; Section 2 describes the business case, stakeholders, use cases and constraints; Section 3 lists the verifiable requirements; Section 4 explains how they are verified; Section 5 holds supporting material.
