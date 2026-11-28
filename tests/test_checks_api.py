@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.utils.html import escape
 
 from accounts.models import Organization, User
-from checks.models import CheckRequest, CheckRequestResult
+from checks.models import CheckRequest, CheckRequestResult, SyncLog
 from checks.sources.base import SourceAdapter
 from checks.sources.vies import ViesAdapter
 from checks.views import DISCLAIMER
@@ -484,6 +484,22 @@ def test_req_func_046_html_page_shows_every_json_field(api, vies):
     missing = [value for value in text_values(body) if escape(value) not in page]
     assert not missing
     assert "@media print" in page  # printable: the site header is hidden when printing
+    assert "Accept" in response["Vary"]  # caches keep the HTML and JSON answers apart
+
+
+# transaction=True: the runner's BMF thread must see the committed sync (as in test_checks_bmf.py).
+@pytest.mark.django_db(transaction=True)
+def test_req_func_046_html_page_shows_true_false_values(client, vies):
+    """REQ-FUNC-046, REQ-FUNC-073: true/false fields such as `stale` are shown as yes/no on the page."""
+    synced = timezone.now() - timedelta(days=3)
+    SyncLog.objects.create(
+        source=SyncLog.SOURCE_BMF, start_time=synced, end_time=synced, outcome=SyncLog.OUTCOME_SUCCESS
+    )  # fmt: skip
+    client.force_login(make_user(is_request_user=True))
+    page = client.post(URL, VALID_INPUT, content_type="application/json", HTTP_ACCEPT="text/html").content.decode()
+    assert CheckRequestResult.objects.get(check_name="listedAsFakeCompany").stale is True
+    row = re.search(r"<td>listedAsFakeCompany</td>.*?</tr>", page, re.S).group()
+    assert "<td>yes</td>" in row
 
 
 @pytest.mark.parametrize("accept", [None, "*/*", "application/json", "text/html;q=0.5, application/json"])
@@ -493,6 +509,7 @@ def test_req_func_046_json_stays_the_default(api, vies, accept):
     response = api.post(URL, VALID_INPUT, content_type="application/json", **headers)
     assert response["Content-Type"] == "application/json"
     assert "requestId" in response.json()
+    assert "Accept" in response["Vary"]
 
 
 def checks_of_body(body):

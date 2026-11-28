@@ -9,6 +9,7 @@ from django.db import transaction
 from django.http import JsonResponse
 from django.middleware.csrf import CsrfViewMiddleware
 from django.shortcuts import render
+from django.utils.cache import patch_vary_headers
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.csrf import csrf_exempt
@@ -93,8 +94,12 @@ def _create_check(request):
     body["disclaimer"] = str(DISCLAIMER)  # REQ-FUNC-048
     # JSON by default, also for "*/*"; the page only when the client prefers HTML (REQ-FUNC-046).
     if request.get_preferred_type(["application/json", "text/html"]) == "text/html":
-        return render_result_page(request, body)
-    return JsonResponse(body, status=200)
+        response = render_result_page(request, body)
+    else:
+        response = JsonResponse(body, status=200)
+    # The same URL answers JSON or HTML depending on Accept, so caches must keep them apart.
+    patch_vary_headers(response, ["Accept"])
+    return response
 
 
 def render_result_page(request, body):
