@@ -1,7 +1,7 @@
 # Software Requirements Specification
 ## For BizPartnerCheck
 
-Version 2.11 (combined team version)  
+Version 2.12 (combined team version)  
 Prepared by Luka Herceg, Elias Hoffstadt, WŚ and Tony  
 Practical Projects 2026/27  
 2026-10-22
@@ -31,7 +31,8 @@ Practical Projects 2026/27
 | Team | 2026-11-19 | GISA and Firmenbuch access granted; the Firmenbuch can be searched by VAT number. A1 confirmed and OD-06 closed; the live lookups are still to be demonstrated (POC-003; SCRUM-80, SCRUM-84) (SCRUM-20) | 2.9 |
 | Team | 2026-11-26 | FUNC-004: a VIES error code such as `INVALID_INPUT` at registration counts as "VIES unavailable" (organization registered, marked "VAT unverified"), not as an invalid number (review of the SCRUM-52 PR) | 2.10 |
 | Team | 2026-11-26 | SEC-004: the admin login's failed-login counter is kept in a database table (`accounts.LoginFailure`) instead of Django's cache, so simultaneous failures are each counted (review of the SCRUM-54 PR) | 2.10 |
-| Luka Herceg | 2026-11-28 | INT-006 added: after login every page the user's roles allow is reachable from the menu, because the team page could only be reached by typing its address. Impact: one new UI requirement in Sprint 3; traced to UN-02 and UN-04 (3.1.1, 2.8, traceability matrix; SCRUM-95) | 2.11 |
+| Team | 2026-11-28 | Customer decision (28.11.): the Firmenbuch cannot be searched by VAT number, only by FN or company name, so a check runs VIES first and uses the name VIES returns: the Firmenbuch is searched by FN, else by that name; the BMF check also matches by the VIES name and by the FN found in the Firmenbuch. A name search never gives "not registered". Impact: FUNC-033, FUNC-035, FUNC-039, INT-013 (time budget of dependent checks), UC-04 step 4, the Firmenbuch and BMF rows in 3.1.3, A1, OD-01, OD-06, Appendix B example, Appendix C C-14; the checks no longer all run in parallel (SCRUM-43, SCRUM-93, SCRUM-96, SCRUM-97) | 2.11 |
+| Luka Herceg | 2026-11-28 | INT-006 added: after login every page the user's roles allow is reachable from the menu, because the team page could only be reached by typing its address. Impact: one new UI requirement in Sprint 3; traced to UN-02 and UN-04 (3.1.1, 2.8, traceability matrix; SCRUM-95) | 2.12 |
 
 ## 1. Introduction
 BizPartnerCheck is a multi-tenant web service that runs the due-diligence checks a construction company must perform on a prospective business partner in one request, and stores the result as evidence. Section 1 states purpose, scope and process; Section 2 describes the business case, stakeholders, use cases and constraints; Section 3 lists the verifiable requirements; Section 4 explains how they are verified; Section 5 holds supporting material.
@@ -220,7 +221,7 @@ Roles are additive: one user may hold several roles, and the first user of a new
 |---|---|
 | Precondition | Organization is active; the caller holds a valid, non-revoked token of a user with the Request User role. |
 | Trigger | Client system needs to contract or re-check a partner. |
-| Main flow | 1. Client sends `POST /api/v1/checks` with vatNumber and optional companyName, FN, address, required license codes and reference. 2. System authenticates the token and checks the rate limit. 3. System validates and normalizes the input. 4. System runs all applicable checks in parallel, each with a time budget. 5. System stores the complete request atomically. 6. System returns one result per check as JSON or HTML. |
+| Main flow | 1. Client sends `POST /api/v1/checks` with vatNumber and optional companyName, FN, address, required license codes and reference. 2. System authenticates the token and checks the rate limit. 3. System validates and normalizes the input. 4. System runs all applicable checks, each with a time budget: VIES first, then the Firmenbuch and BMF checks, which use its result; the others in parallel (FUNC-039). 5. System stores the complete request atomically. 6. System returns one result per check as JSON or HTML. |
 | Alternative flows | 2a. Token missing, invalid or revoked → 401. 2b. Rate limit exceeded → 429, nothing stored. 3a. Input invalid → 400 with field errors, nothing stored. 4a. A source fails or times out → that check is UNKNOWN / SOURCE_UNAVAILABLE, the others continue. 4b. Partner not Austrian → Austria-only checks are NOT_APPLICABLE. 4c. Several or name-only matches → UNKNOWN / AMBIGUOUS_MATCH. |
 | Postcondition | The request is stored immutably and visible to the organization's Review Users; an audit entry exists. |
 | Requirements | REQ-FUNC-030…049, REQ-SEC-003 |
@@ -229,7 +230,7 @@ Roles are additive: one user may hold several roles, and the first user of a new
 
 | ID | Assumption / dependency | Impact if false |
 |---|---|---|
-| A1 | **Confirmed 2026-11-19:** the team has access to GISA and the Firmenbuch (ID Austria login held by Maryam Salem), and the Firmenbuch can be searched by VAT number (REQ-POC-003, FUNC-035). | If access is withdrawn, those checks return UNKNOWN / SOURCE_UNAVAILABLE and are demonstrated against test doubles. |
+| A1 | **Confirmed 2026-11-19, corrected 2026-11-28:** the team has access to GISA and the Firmenbuch (ID Austria login held by Maryam Salem). The Firmenbuch can be searched by FN or company name, not by VAT number, so FUNC-035 searches by the name VIES returns (REQ-POC-003, FUNC-035). | If access is withdrawn, those checks return UNKNOWN / SOURCE_UNAVAILABLE and are demonstrated against test doubles. |
 | A2 | VIES, the BMF RSS feed and the ÖGK HFU service stay free and reachable. | The affected check is degraded; the last synced copy is used where possible. |
 | A3 | About 80 % of checked partners are Austrian (R2). | More NOT_APPLICABLE results; value per check drops. |
 | A4 | Fake-company entries contain VAT number or FN, so matching need not rely on names (the HFU service is queried by VAT number only, see FUNC-034). | Name-only matching gives false hits; more AMBIGUOUS_MATCH results. |
@@ -285,9 +286,9 @@ None. Users need only a device with a current browser; no customer hardware or l
 | Source | Data used | Access | Matching key | Freshness |
 |---|---|---|---|---|
 | VIES (R5) | VAT validity, registered name and address | Live call; free | VAT number | Live |
-| BMF fake-company list (R6) | Name, FN, VAT number, address, date listed | RSS feed imported into own DB; free | VAT, then FN, then normalized name | Daily sync |
+| BMF fake-company list (R6) | Name, FN, VAT number, address, date listed | RSS feed imported into own DB; free | VAT, then FN (given, else the one the Firmenbuch check found), then normalized name (the VIES name, and the given name) | Daily sync |
 | ÖGK HFU list (R7) | Companies on the HFU list | SOAP web service (v3.0), live query per check; each query carries the requesting organization's UID; a daily import only if a full-list export is confirmed (SCRUM-19); free | VAT number (UID) only; no lookup by name or FN | Live |
-| Firmenbuch (R8) | Registration status, FN, legal form, managers; latest financial statement (R3) | Live call; operator credential (ID Austria) | FN, else VAT number | Live |
+| Firmenbuch (R8) | Registration status, FN, legal form, managers; latest financial statement (R3) | Live call; operator credential (ID Austria) | FN, else company name (the name VIES returns for the VAT number, else the given name); no lookup by VAT number | Live |
 | GISA (R9) | Business licenses and responsible persons | Live call; operator credential (ID Austria) | VAT or FN, else name | Live |
 | Brevo (SMTP) | Verification, invitation and password-reset emails | SMTP with TLS; sender address on a verified domain for reliable delivery | – | – |
 
@@ -296,7 +297,7 @@ None. Users need only a device with a current browser; no customer hardware or l
 | REQ-INT-010 | The API shall be versioned in the path (`/api/v1`); breaking changes only under a new version. | Routes and changelog inspected. | M | I | C5 |
 | REQ-INT-011 | Every endpoint except health shall require a valid Bearer token or web session. | Call without or with unknown token returns 401. | M | T | C5, UC-04 |
 | REQ-INT-012 | The API shall use standard status codes (200, 201, 400, 401, 403, 404, 429, 500) with a JSON error body containing a stable error code and message. A check with unavailable sources still returns 200. | Negative test for every code; source outage returns 200 with UNKNOWN. | M | T | UC-04 |
-| REQ-INT-013 | Each external source shall have a time budget of at most 8 s per check request, including any retry. | A stub that never answers yields UNKNOWN / SOURCE_UNAVAILABLE after ≤ 8 s. | M | T | UN-05 |
+| REQ-INT-013 | Each external source shall have a time budget of at most 8 s per check request, including any retry. A check that waits for another source (FUNC-039) starts its budget when that source has answered or run out of time, so a request with every source failing completes within 17 s (VIES 8 s, Firmenbuch 8 s, list checks 0.5 s per PERF-002). | A stub that never answers yields UNKNOWN / SOURCE_UNAVAILABLE after ≤ 8 s. All sources stubbed to never answer → the response arrives within 17 s. | M | T | UN-05 |
 | REQ-INT-014 | Credentials for external sources shall be kept only in the platform's secret configuration, never in code, database or browser. | Repository and database scan find no credentials. | M | I | C8 |
 | REQ-INT-015 | The API should be described in an API reference (OpenAPI 3 file or a written reference) published with the service. | Reference covers every implemented route, its input and its response. | S | I | UN-03 |
 | REQ-INT-016 | Each source integration shall be documented: source owner, fields used, access method, error cases, terms of use. | One integration note per source in the repository. | M | I | REQ-POC-001 |
@@ -364,13 +365,13 @@ Because TRUE is not always the good outcome, each check states its **expected va
 | REQ-FUNC-030 | The system shall accept a check with vatNumber (required), companyName, FN, address, required license codes and an internal reference (optional); input is normalized (country prefix, spaces, case) and invalid input rejected with field errors before any source is called. | A check with only a VAT number is accepted; missing VAT returns 400; nothing stored. | M | T | UC-04, UC-05 |
 | REQ-FUNC-031 | **vatValid:** the system shall check the format and query VIES for any EU member state. | Valid AT and DE numbers → TRUE; invalid → FALSE; VIES down → UNKNOWN. | M | T | UN-06 |
 | REQ-FUNC-032 | **nameMatchesVat:** if a company name is given, the system shall compare it with the VIES-registered name, ignoring case, punctuation and legal-form suffixes; without a name the result is NOT_APPLICABLE. In both cases the registered name is reported. | "Muster Bau GmbH" vs "MUSTER BAU GMBH" → TRUE; other company → FALSE; no name given → NOT_APPLICABLE with the registered name. | M | T | R2, UN-05 |
-| REQ-FUNC-033 | **listedAsFakeCompany:** the system shall match against the synced BMF list by VAT number, then FN, then normalized name if a name is given; a name-only hit is never a definite match. | Listed company → TRUE with entry details; unlisted → FALSE; name-only hit → UNKNOWN / AMBIGUOUS_MATCH with the candidate entry. | M | T | UN-02, A4 |
+| REQ-FUNC-033 | **listedAsFakeCompany:** the system shall match against the synced BMF list by VAT number, then FN (the one given, else the one the Firmenbuch check found), then name normalized as in FUNC-032 (the name VIES returns, and the given name if one is given); a name-only hit is never a definite match. | Listed company → TRUE with entry details; unlisted → FALSE; name-only hit → UNKNOWN / AMBIGUOUS_MATCH with the candidate entry; a listed company whose entry has only a name, checked with only its VAT number → UNKNOWN / AMBIGUOUS_MATCH through the VIES name (provisional until OD-01 is decided). | M | T | UN-02, A4 |
 | REQ-FUNC-034 | **onHfuList:** the system shall query the HFU web service with the partner's VAT number (`uidAuftragnehmer`) and the requesting organization's VAT number (`uidAuftraggeber`) and report the query date; the service has no lookup by name or FN, so there is no name fallback; the result is informational and FALSE is never presented as a failure. | Listed → TRUE; unlisted → FALSE with note "withholding applies"; service unavailable → UNKNOWN / SOURCE_UNAVAILABLE. | M | T | UN-02, BO-5 |
-| REQ-FUNC-035 | **inCompanyRegister:** for Austrian partners the system shall look up the Firmenbuch by FN if one is given, otherwise by VAT number, and report FN, registered name and legal form. | Active → TRUE; deleted or not found → FALSE; several matches → UNKNOWN / AMBIGUOUS_MATCH; an active Austrian company checked with only its VAT number → TRUE with its FN. | M | T | UN-02 |
+| REQ-FUNC-035 | **inCompanyRegister:** for Austrian partners the system shall look up the Firmenbuch by FN if one is given, otherwise by company name (the name VIES returns for the VAT number, else the given name), and report FN, registered name and legal form. A search by name shall never report the partner as not registered. | By FN: active → TRUE; deleted or not found → FALSE. By name: if several companies match, only those with the postcode VIES returns are kept, unless none has it. Then exactly one active match → TRUE with its FN; several left → UNKNOWN / AMBIGUOUS_MATCH listing the candidates (FN, name, legal form); only deleted matches, no match, or no name available → UNKNOWN / NO_DETAILS_FOUND. An active Austrian company checked with only its VAT number → TRUE with its FN. | M | T | UN-02 |
 | REQ-FUNC-036 | **inBusinessLicenseRegister:** for Austrian partners the system shall look up GISA and list all active licenses with the responsible person. | Company with licenses → TRUE plus list; none → FALSE. | M | T | UN-02 |
 | REQ-FUNC-037 | **hasRequiredLicenses:** if license codes are given, the result is TRUE only if each is active in GISA, otherwise FALSE naming the missing ones; without codes NOT_APPLICABLE. Which licenses are "necessary" is decided by the requester. | One missing license → FALSE naming it. | M | T | UC-04 |
 | REQ-FUNC-038 | A partner counts as Austrian if its VAT number starts with "ATU" or an FN is given; for others, checks 033 and 035…037 return NOT_APPLICABLE. Check 034 runs only if the VAT number starts with "ATU", because the HFU service is queried by VAT number only (FUNC-034); otherwise it returns NOT_APPLICABLE. | German VAT without FN → 031, 032 run; others NOT_APPLICABLE. Non-Austrian VAT with an FN → 034 NOT_APPLICABLE. | M | T | UN-06, A3 |
-| REQ-FUNC-039 | Checks shall run in parallel and independently; the failure of one source shall never stop the others or the storing of the request. | GISA stubbed to fail → all other checks still TRUE/FALSE. | M | T | UN-05 |
+| REQ-FUNC-039 | Checks shall run in parallel unless one needs another's result: the Firmenbuch check (FUNC-035) runs after VIES, and the BMF check (FUNC-033) after VIES and, when no FN is given, after the Firmenbuch. The failure of one source shall never stop the others or the storing of the request; a dependent check then uses only the data it has. | GISA stubbed to fail → all other checks still TRUE/FALSE. VIES stubbed to fail → the Firmenbuch and BMF checks run with the given FN and name only. | M | T | UN-05 |
 | REQ-FUNC-040 | The system shall not re-check partners automatically, not even after a source sync; a re-check is a new request started by a user or client system and may reference the earlier request ID. | Advancing time or a sync creates no new result (code inspection and test). | M | I | R2 |
 | REQ-FUNC-041 | Every request creates a new, distinct record; a later check never overwrites an earlier one. | Two checks of the same partner give two records with different timestamps. | M | T | UN-01 |
 | REQ-FUNC-042 | A Request User shall be able to start a check through a web form with the same processing as the API. | Form and API give identical results for the same input. | M | D | UC-05 |
@@ -566,7 +567,7 @@ Informative; the normative schema is part of the OpenAPI document (REQ-INT-015).
     { "check": "nameMatchesVat", "result": "TRUE", "source": "VIES" },
     { "check": "listedAsFakeCompany", "result": "FALSE", "source": "BMF", "dataTimestamp": "2026-11-18T03:00:04Z", "stale": false },
     { "check": "onHfuList", "result": "FALSE", "source": "OEGK", "dataTimestamp": "2026-11-18T03:05:41Z", "details": { "withholdingApplies": true } },
-    { "check": "inCompanyRegister", "result": "TRUE", "source": "Firmenbuch", "details": { "fn": "123456a", "legalForm": "GmbH" } },
+    { "check": "inCompanyRegister", "result": "TRUE", "source": "Firmenbuch", "details": { "companyRegisterNumber": "123456a", "legalForm": "GmbH", "matchedBy": "viesName" } },
     { "check": "inBusinessLicenseRegister", "result": "UNKNOWN", "reason": "SOURCE_UNAVAILABLE", "source": "GISA" },
     { "check": "hasRequiredLicenses", "result": "NOT_APPLICABLE" }
   ],
@@ -593,6 +594,7 @@ The customer notes and the four individual drafts contained overlapping or contr
 | C-11 | Austria only vs. all EU | VAT check for all EU; national checks for Austria; others NOT_APPLICABLE (FUNC-038) |
 | C-12 | Drafts differed on password storage vs. using an external identity provider | Django's built-in authentication stores salted password hashes; no self-built credential code and no external identity provider (C10, SEC-002). Revised in v2.5: users log in through a self-hosted Keycloak; Django's password login remains for the Super Admin |
 | C-13 | Drafts differed on the delivery plan (increments to 27.01. vs. course roadmap) | The course roadmap with sprints to 14.01.2027 is binding (2.8, DEAD-001) |
+| C-14 | Check by VAT number only (Sprint 2 review) vs. a Firmenbuch that cannot be searched by VAT number | Customer decision 28.11.2026: query VIES first and use its name for the Firmenbuch search and the BMF name match; a name search never reports "not registered" (FUNC-033, 035, 039) |
 
 ### Appendix D – Customer Questions and Where They Are Answered
 
@@ -637,12 +639,12 @@ BO-6 (workflow on time) is covered by REQ-DEAD-001, REQ-POC-001…003 and the ap
 
 | ID | Decision or risk | Affects | Owner |
 |---|---|---|---|
-| OD-01 | Is a name-only match on the fake-company list acceptable as UNKNOWN / AMBIGUOUS_MATCH? | FUNC-033 | Customer |
+| OD-01 | Is a name-only match on the fake-company list acceptable as UNKNOWN / AMBIGUOUS_MATCH? Since 2.11 this also covers the name VIES returns for the VAT number: should a match of the VIES name with an entry that has no VAT number and no FN still be UNKNOWN, or count as listed? | FUNC-033 | Customer |
 | OD-02 | Which fields must a stored request contain to count as legal proof? FUNC-050 is the proposal. | FUNC-050 | Customer |
 | OD-03 | Which GISA trade codes count as "necessary licenses", or does the caller always supply them? | FUNC-037 | Customer |
 | OD-04 | Meeting rhythm (proposed: end of every sprint) and final acceptance date. | A6, DEAD-001 | Customer and team |
 | OD-05 | HFU: the web service documentation shows no full-list export; DLZ-AGH was asked on 04.11.2026 and the reply is pending. BMF feed: exact fields (VAT present?) still to confirm. | FUNC-071, A4 | Team (POC-001/002, SCRUM-19) |
-| OD-06 | **Closed 2026-11-19:** access to GISA and the Firmenbuch is granted; Maryam Salem holds the ID Austria login; the Firmenbuch can be searched by VAT number, which FUNC-035 relies on (SCRUM-20). | A1, POC-003 | Team |
+| OD-06 | **Closed 2026-11-19, corrected 2026-11-28:** access to GISA and the Firmenbuch is granted; Maryam Salem holds the ID Austria login. The Firmenbuch cannot be searched by VAT number; the customer decided on 28.11. to search it by the name VIES returns (FUNC-035). | A1, POC-003 | Team |
 | OD-07 | Proposed QoS targets (availability, response times) and capacity figures to be confirmed. | 3.3 | Customer |
 | OD-08 | **Closed 2026-11-04:** app on Render, database on Neon, email via Brevo (SCRUM-42). Remaining: the Brevo sender is temporarily Luka Herceg's private email address and must be changed to a team email address, later one on the team's own domain. | C3, A5, COST-001 | Team |
 | OD-09 | Final wording of the no-liability terms and legal basis for processing register person data (GDPR). | COMP-001, 003 | Customer, legal advice |

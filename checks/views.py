@@ -8,6 +8,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import JsonResponse
 from django.middleware.csrf import CsrfViewMiddleware
+from django.shortcuts import render
+from django.utils.cache import patch_vary_headers
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.csrf import csrf_exempt
@@ -90,7 +92,25 @@ def _create_check(request):
     # Response shape of SRS Appendix B (REQ-FUNC-045); only the checks implemented so far are listed.
     body = check_request.to_json()
     body["disclaimer"] = str(DISCLAIMER)  # REQ-FUNC-048
-    return JsonResponse(body, status=200)
+    # JSON by default, also for "*/*"; the page only when the client prefers HTML (REQ-FUNC-046).
+    if request.get_preferred_type(["application/json", "text/html"]) == "text/html":
+        response = render_result_page(request, body)
+    else:
+        response = JsonResponse(body, status=200)
+    # The same URL answers JSON or HTML depending on Accept, so caches must keep them apart.
+    patch_vary_headers(response, ["Accept"])
+    return response
+
+
+def render_result_page(request, body):
+    """The JSON body as a printable HTML page with the same content (REQ-FUNC-046)."""
+    checks = [
+        {**check, "details_text": json.dumps(check["details"], indent=2, ensure_ascii=False)}
+        if "details" in check
+        else check
+        for check in body["checks"]
+    ]
+    return render(request, "checks/result.html", {"body": body, "checks": checks})
 
 
 def store_check_request(user, partner, reference, checks, received_at, token=None):
