@@ -28,6 +28,10 @@ class Partner:
     address: str = ""
     required_license_codes: tuple[str, ...] = ()
     requesting_organization_vat_number: str = ""
+    # What VIES returned for the VAT number; the Firmenbuch check searches by this name when no FN is
+    # given (REQ-FUNC-035). Empty until the runner passes the VIES result on (SCRUM-96).
+    vies_name: str = ""
+    vies_address: str = ""
 
     @property
     def country_code(self):

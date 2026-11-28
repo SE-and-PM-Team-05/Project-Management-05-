@@ -136,6 +136,7 @@ Then put `KEYCLOAK_CLIENT_SECRET=local-dev-secret` in your `.env`. Locally there
 | `KEYCLOAK_REALM_URL` | no | `http://localhost:8080/realms/bizpartnercheck` | The Keycloak realm users log in through. |
 | `KEYCLOAK_CLIENT_ID` | no | `bizpartnercheck` | Client ID of the app in that realm. |
 | `KEYCLOAK_CLIENT_SECRET` | when debug is off | – | Secret of the `bizpartnercheck` client; the same value Keycloak got as `KEYCLOAK_CLIENT_SECRET` when it imported the realm. |
+| `FIRMENBUCH_API_KEY` | for the Firmenbuch check | – | JustizOnline API key for the Firmenbuch web service (operator credential, C8). Without it `inCompanyRegister` is UNKNOWN / SOURCE_UNAVAILABLE. Never commit it. |
 
 ### Test names and SRS requirement IDs
 
