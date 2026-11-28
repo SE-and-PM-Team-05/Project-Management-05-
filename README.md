@@ -4,7 +4,7 @@ Team 05 · Software Engineering and Project Management · IMC Krems · Practical
 
 BizPartnerCheck is a multi-tenant web service that automates the due-diligence checks an Austrian construction company must run before contracting a business partner (VAT number, fake-company list, HFU list, company register, business licenses) and stores every check as evidence.
 
-- **Requirements:** [SRS v2.9](docs/SRS.md) (combined team version); changes follow REQ-CM-001 and are recorded in its Revision History
+- **Requirements:** [SRS v2.10](docs/SRS.md) (combined team version); changes follow REQ-CM-001 and are recorded in its Revision History
 - **Backlog:** Jira project [SCRUM](https://sepmimc.atlassian.net/jira/software/projects/SCRUM/boards/1)
 - **AI agent instructions:** [AGENTS.md](AGENTS.md)
 
@@ -12,7 +12,7 @@ BizPartnerCheck is a multi-tenant web service that automates the due-diligence c
 
 The Django skeleton and CI are in place (**SCRUM-17**). The app is deployed to **Render**, with the database on **Neon** and email through **Brevo** (decided in **SCRUM-42**); see [Deployment](#deployment) for the one-time setup.
 
-Organizations can register (**SCRUM-21**), and `POST /api/v1/checks` checks a VAT number and company name against VIES (**SCRUM-24**, see [API](#api)). Users create, list and revoke API tokens on the **API tokens** page (`/tokens/`) or through `/api/v1/tokens` (**SCRUM-72**), and every API call can authenticate with one as a Bearer token (**SCRUM-71**), limited to 200 calls per minute per token (**SCRUM-73**).
+Organizations can register (**SCRUM-21**). The organization's own VAT number is checked with VIES at registration (**SCRUM-52**, REQ-FUNC-004): a number VIES reports invalid is rejected, and if VIES can't be reached the organization is registered anyway and marked "VAT unverified", which the Super Admin can filter for under `/admin/` → Organizations. And `POST /api/v1/checks` checks a partner by its VAT number, optionally with its company name (**SCRUM-24**, **SCRUM-93**, see [API](#api)). Users create, list and revoke API tokens on the **API tokens** page (`/tokens/`) or through `/api/v1/tokens` (**SCRUM-72**), and every API call can authenticate with one as a Bearer token (**SCRUM-71**), limited to 200 calls per minute per token (**SCRUM-73**).
 
 ## Run it locally
 
@@ -82,7 +82,7 @@ In every new terminal, run `.venv\Scripts\Activate.ps1` in the repository folder
 
 ### Both systems
 
-`createcachetable` creates the table Django's cache lives in; the failed-login counter needs it. Run it once per database; on Render, `build.sh` does it on every deploy.
+`createcachetable` creates the table Django's cache lives in. Nothing uses the cache at the moment (the failed-login counter has its own table since **SCRUM-54**), but the setup keeps the command until the team decides to drop it. Run it once per database; on Render, `build.sh` does it on every deploy.
 
 `create_superadmin` prints a one-time password. Log in at http://localhost:8000/admin/ and choose a new one. The command refuses to run if a Super Admin already exists.
 
@@ -308,7 +308,7 @@ Request body:
 | Field | Required | Example | Notes |
 |---|---|---|---|
 | `vatNumber` | yes | `"ATU 123 456 78"` | Any EU VAT number with its country prefix (Greece: `EL`). Spaces, dots and dashes are removed, letters upper-cased, then the format is checked per country (`accounts/validators.py`). |
-| `companyName` | yes | `"Muster Bau GmbH"` | Compared with the name registered in VIES. |
+| `companyName` | no | `"Muster Bau GmbH"` | If given, compared with the name registered in VIES. If left out (or blank), `nameMatchesVat` is `NOT_APPLICABLE` but still reports the registered name in `details.registeredName`, and the fake-company check matches by VAT number and FN only (**SCRUM-93**). |
 | `companyRegisterNumber` | no | `"123456a"` | Austrian FN: up to 6 digits and a check letter. |
 | `address`, `reference` | no | `"PO-4711"` | Free text; `reference` is your own reference and is echoed back. |
 | `requiredLicenseCodes` | no | `["…"]` | List of strings; used once the GISA check exists. |
@@ -332,6 +332,8 @@ Response (shortened):
   "disclaimer": "Informational only; …"
 }
 ```
+
+`partner` echoes the optional fields only when they were sent, so a check with only a VAT number answers with `"partner": { "vatNumber": "ATU12345678" }`.
 
 Each `result` is `TRUE`, `FALSE`, `UNKNOWN` (with `reason`: `SOURCE_UNAVAILABLE` or `NO_DETAILS_FOUND`) or `NOT_APPLICABLE`. `UNKNOWN` is never a pass or a fail. If VIES is down, the call still returns **200** with both checks `UNKNOWN / SOURCE_UNAVAILABLE`; VIES gets at most 8 s including one retry.
 
