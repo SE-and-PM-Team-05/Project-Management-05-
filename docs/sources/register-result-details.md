@@ -29,11 +29,16 @@ Change this page in a pull request before changing the keys in code, so all thre
 | `registeredAddress` | string | found, if the register has it | `"Hauptstraße 1, 1010 Wien"` |
 | `status` | `"active"` or `"deleted"` | found | `"active"` |
 | `deletedOn` | date | only when `status` is `"deleted"` | `"2025-03-31"` |
-| `matchedBy` | `"companyRegisterNumber"` or `"vatNumber"` | found | `"vatNumber"` |
+| `matchedBy` | `"companyRegisterNumber"`, `"viesName"` or `"name"` | found | `"viesName"` |
 | `candidates` | list of `{companyRegisterNumber, registeredName, legalForm}` | only for UNKNOWN / AMBIGUOUS_MATCH | see below |
 
+- The Firmenbuch cannot be searched by VAT number (customer decision 28.11.2026, SRS v2.11). Without an FN it is
+  searched by the name VIES returns for the VAT number (`matchedBy: "viesName"`), or by the given company name if
+  VIES returned none (`matchedBy: "name"`).
 - TRUE: found and `status` is `"active"`.
-- FALSE: found and `"deleted"`, or not found. When nothing is found, `details` is empty.
+- FALSE: only when searched by FN: found and `"deleted"`, or not found. When nothing is found, `details` is empty.
+- A search by name never gives FALSE. Several matches are narrowed by the postcode VIES returns; if still several:
+  UNKNOWN / AMBIGUOUS_MATCH with `candidates`. No match: UNKNOWN / NO_DETAILS_FOUND, no `details`.
 - `status` has only these two values. Any other state the register reports (for example a company in
   liquidation) is still a registration, so `status` is `"active"` and the register's own wording goes in
   `statusText` (string, only in that case).
@@ -87,7 +92,7 @@ use this as test data for the result page before the adapters exist.
     "dataTimestamp": "2026-11-19T09:42:12Z",
     "details": {
       "companyRegisterNumber": "123456a", "registeredName": "Muster Bau GmbH", "legalForm": "GmbH",
-      "registeredAddress": "Hauptstraße 1, 1010 Wien", "status": "active", "matchedBy": "vatNumber"
+      "registeredAddress": "Hauptstraße 1, 1010 Wien", "status": "active", "matchedBy": "viesName"
     }
   },
   {
