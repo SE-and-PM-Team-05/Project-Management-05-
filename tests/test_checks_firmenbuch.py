@@ -85,6 +85,10 @@ def search(*hits):
     return soap(f'<f:SUCHEFIRMARESPONSE xmlns:f="{SEARCH_RESPONSE_NS}">{results}</f:SUCHEFIRMARESPONSE>')
 
 
+NO_COMPANY = f'<f:AUSZUG_V2_RESPONSE xmlns:f="{EXTRACT_RESPONSE_NS}"/>'
+FAULT = "<s:Fault><faultcode>s:Client</faultcode><faultstring>Fehler</faultstring></s:Fault>"
+
+
 def run(partner, *responses):
     with mock.patch("checks.sources.http.requests.post", side_effect=list(responses)) as post:
         [result] = FirmenbuchAdapter().run(partner, time.monotonic() + 8)
@@ -140,7 +144,7 @@ def test_req_func_035_fn_lookup_deleted_company_is_false_with_deletion_date():
 
 def test_req_func_035_fn_not_in_register_is_false_without_details():
     """REQ-FUNC-035: an FN the register doesn't know → FALSE with empty details."""
-    result, _ = run(BY_FN, soap(f'<f:AUSZUG_V2_RESPONSE xmlns:f="{EXTRACT_RESPONSE_NS}"/>'))
+    result, _ = run(BY_FN, soap(NO_COMPANY))
     assert result.result == FALSE
     assert result.details == {}
 
@@ -233,6 +237,35 @@ def test_req_func_035_only_match_deleted_is_unknown_not_false():
     assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
 
 
+def test_req_func_035_given_address_does_not_narrow_matches():
+    """REQ-FUNC-035: only the postcode VIES returned narrows matches, not the one of the given address."""
+    partner = Partner(vat_number="ATU12345678", vies_name="Muster Bau GmbH", address="Hauptstraße 1, 1010 Wien")
+    graz = extract("654321b", "Muster-Bau G.m.b.H.", postcode="8010", town="Graz")
+    result, _ = run(partner, search(*TWO_HITS), extract(), graz)
+    assert (result.result, result.reason) == (UNKNOWN, AMBIGUOUS_MATCH)
+
+
+def test_req_func_035_search_hit_without_a_company_in_its_extract_is_never_false():
+    """REQ-FUNC-035: a hit whose extract holds no company is dropped → UNKNOWN / NO_DETAILS_FOUND, not FALSE."""
+    result, _ = run(BY_VIES_NAME, search(("123456a", "Muster Bau GmbH", "Wien")), soap(NO_COMPANY))
+    assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
+
+
+def test_req_int_013_timeout_on_a_later_extract_is_source_unavailable():
+    """REQ-INT-013: the 2nd extract timing out → SOURCE_UNAVAILABLE, not a result from half of the matches."""
+    result, _ = run(BY_VIES_NAME, search(*TWO_HITS), extract(), requests.Timeout(), requests.Timeout())
+    assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "TIMEOUT"})
+
+
+def test_req_int_013_soap_fault_with_http_500_is_not_retried(caplog):
+    """REQ-INT-013: a SOAP 1.1 fault (HTTP 500) → SOURCE_UNAVAILABLE / SOAP_FAULT, logged, without a retry."""
+    result, post = run(BY_FN, soap(FAULT, status=500))
+    assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "SOAP_FAULT"})
+    assert post.call_count == 1
+    assert "Fehler" in caplog.text
+    assert TEST_KEY not in caplog.text
+
+
 def test_req_func_035_no_fn_and_no_name_is_unknown_without_a_call():
     """REQ-FUNC-035: no FN and no name to search by → UNKNOWN / NO_DETAILS_FOUND, the service isn't called."""
     result, post = run(Partner(vat_number="ATU12345678"))
@@ -270,7 +303,9 @@ def test_req_rel_003_one_retry_after_a_server_error():
         ([requests.Timeout(), requests.Timeout()], "TIMEOUT"),
         ([mock.Mock(status_code=401, content=b"")], "HTTP_401"),
         ([mock.Mock(status_code=200, content=b"not xml")], "INVALID_RESPONSE"),
-        ([soap("<s:Fault><faultcode>s:Client</faultcode><faultstring>Fehler</faultstring></s:Fault>")], "SOAP_FAULT"),
+        ([soap(FAULT, status=500)], "SOAP_FAULT"),
+        ([soap("<FEHLER>Zugriff verweigert</FEHLER>")], "INVALID_RESPONSE"),
+        ([search()], "INVALID_RESPONSE"),
     ],
 )
 def test_req_int_013_source_down_is_unknown_source_unavailable(responses, code, caplog):

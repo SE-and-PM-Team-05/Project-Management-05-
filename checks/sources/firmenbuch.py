@@ -15,8 +15,9 @@ Responses are read by local names, so a namespace prefix the service chooses doe
 The details keys are agreed in docs/sources/register-result-details.md.
 
 Not yet confirmed with a live answer (SCRUM-80): the UMFANG and SUCHBEREICH values and how the service
-answers an FN that doesn't exist (now: a SOAP fault counts as unavailable). `statusText` (e.g. liquidation)
-isn't filled yet.
+answers an FN that doesn't exist (now: a SOAP fault, or any other unexpected answer, counts as
+unavailable).
+`statusText` (e.g. liquidation) isn't filled yet.
 """
 
 import logging
@@ -87,28 +88,44 @@ def build_search_request(name):
     return _envelope(SEARCH_NS, "SUCHEFIRMAREQUEST", fields)
 
 
-def _call(soap_xml, key, deadline):
-    """POST one request; return (parsed response body element, UTC time of the answer).
+def _body_element(content):
+    """The first element inside the SOAP Body, or None if the content isn't such an envelope."""
+    try:
+        body = _child(ET.fromstring(content), "Body")
+    except ET.ParseError:
+        return None
+    return body[0] if body is not None and len(body) else None
 
-    Raises SourceUnavailable for no answer in time, a rejected key, a SOAP fault or an unreadable answer.
+
+def _is_fault(element):
+    return element is not None and _local(element.tag) == "Fault"
+
+
+def _call(soap_xml, expected, key, deadline):
+    """POST one request; return (the `expected` response element, UTC time of the answer).
+
+    Raises SourceUnavailable for no answer in time, a rejected key, a SOAP fault or any other answer: only the
+    expected element is read, so an unforeseen answer can never look like "not in the register".
     """
     headers = {**HEADERS, "X-API-KEY": key}
     response, queried_at = post_within_budget(
-        FIRMENBUCH_URL, deadline, source="Firmenbuch", data=soap_xml.encode("utf-8"), headers=headers
+        FIRMENBUCH_URL,
+        deadline,
+        source="Firmenbuch",
+        # SOAP 1.1 sends faults with HTTP 500; the service rejected the request itself, so no retry.
+        is_final=lambda reply: _is_fault(_body_element(reply.content)),
+        data=soap_xml.encode("utf-8"),
+        headers=headers,
     )
+    answer = _body_element(response.content)
+    if _is_fault(answer):
+        reason = _text(_child(answer, "faultstring"))
+        logger.warning("Firmenbuch returned a SOAP fault (HTTP %s): %s", response.status_code, reason)
+        raise SourceUnavailable("SOAP_FAULT")
     if response.status_code != 200:
         raise SourceUnavailable(f"HTTP_{response.status_code}")
-    try:
-        root = ET.fromstring(response.content)
-    except ET.ParseError:
-        raise SourceUnavailable("INVALID_RESPONSE") from None
-    body = _child(root, "Body")
-    if body is None or len(body) == 0:
+    if answer is None or _local(answer.tag) != expected:
         raise SourceUnavailable("INVALID_RESPONSE")
-    answer = body[0]
-    if _local(answer.tag) == "Fault":
-        logger.warning("Firmenbuch returned a SOAP fault: %s", _text(_child(answer, "faultstring")))
-        raise SourceUnavailable("SOAP_FAULT")
     return answer, queried_at
 
 
@@ -171,8 +188,9 @@ def parse_extract(answer, fn):
         return None
     details = {"companyRegisterNumber": normalize_fn(_attribute(answer, "FNR") or fn)}
     names = _current(_children(company, "FI_DKZ02"))
-    if names:
-        details["registeredName"] = " ".join(_text(b) for b in _children(names[0], "BEZEICHNUNG") if _text(b))
+    name = " ".join(_text(b) for b in _children(names[0], "BEZEICHNUNG") if _text(b)) if names else ""
+    if name:
+        details["registeredName"] = name
     forms = _current(_children(company, "FI_DKZ07"))
     if forms and _code_text(_child(forms[0], "RECHTSFORM")):
         details["legalForm"] = _code_text(_child(forms[0], "RECHTSFORM"))
@@ -236,7 +254,8 @@ class FirmenbuchAdapter(SourceAdapter):
             return self.unavailable(error.code)
 
     def _extract(self, fn, key, deadline):
-        answer, queried_at = _call(build_extract_request(fn, today_in_vienna()), key, deadline)
+        request = build_extract_request(fn, today_in_vienna())
+        answer, queried_at = _call(request, "AUSZUG_V2_RESPONSE", key, deadline)
         return parse_extract(answer, fn), queried_at
 
     def _by_fn(self, fn, key, deadline):
@@ -252,7 +271,7 @@ class FirmenbuchAdapter(SourceAdapter):
         name, matched_by = (partner.vies_name, "viesName") if partner.vies_name else (partner.company_name, "name")
         if not name:
             return self.unknown("inCompanyRegister", NO_DETAILS_FOUND)
-        answer, queried_at = _call(build_search_request(name), key, deadline)
+        answer, queried_at = _call(build_search_request(name), "SUCHEFIRMARESPONSE", key, deadline)
         # The search is not exact, so keep only the hits whose name matches by the rules of nameMatchesVat.
         hits = [h for h in parse_search(answer) if names_match(name, h["registeredName"])]
         if not hits:
@@ -270,7 +289,7 @@ class FirmenbuchAdapter(SourceAdapter):
             if details is not None:
                 found.append(details)
         # Several matches: keep those with the postcode VIES returned, unless none has it (REQ-FUNC-035).
-        postcode = postcode_of(partner.vies_address or partner.address)
+        postcode = postcode_of(partner.vies_address)
         if len(found) > 1 and postcode:
             same_postcode = [d for d in found if postcode_of(d.get("registeredAddress", "")) == postcode]
             found = same_postcode or found
