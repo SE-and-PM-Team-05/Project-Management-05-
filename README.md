@@ -14,6 +14,8 @@ The Django skeleton and CI are in place (**SCRUM-17**). The app is deployed to *
 
 Organizations can register (**SCRUM-21**). The organization's own VAT number is checked with VIES at registration (**SCRUM-52**, REQ-FUNC-004): a number VIES reports invalid is rejected, and if VIES can't be reached the organization is registered anyway and marked "VAT unverified", which the Super Admin can filter for under `/admin/` → Organizations. And `POST /api/v1/checks` checks a partner by its VAT number, optionally with its company name (**SCRUM-24**, **SCRUM-93**, see [API](#api)). Users create, list and revoke API tokens on the **API tokens** page (`/tokens/`) or through `/api/v1/tokens` (**SCRUM-72**), and every API call can authenticate with one as a Bearer token (**SCRUM-71**), limited to 200 calls per minute per token (**SCRUM-73**).
 
+Review Users and Org Admins see their organization's stored checks on the **Checks** page (`/checks/`), filtered by date range (UTC days, both inclusive), VAT number, company name, requesting user and result (any check, or one chosen check), sorted by clicking a column header and paged 50 at a time (**SCRUM-89**, REQ-FUNC-052).
+
 ## Run it locally
 
 You need Python 3.14, PostgreSQL and git.

@@ -3,6 +3,8 @@ from django.http import HttpResponse
 from django.urls import include, path
 from django.views.generic import TemplateView
 
+from checks.listing import check_list
+
 
 def healthz(request):
     return HttpResponse("ok", content_type="text/plain")
@@ -13,6 +15,7 @@ urlpatterns = [
     path("healthz", healthz, name="healthz"),
     path("admin/", admin.site.urls),
     path("oidc/", include("mozilla_django_oidc.urls")),
+    path("checks/", check_list, name="check_list"),
     path("api/v1/", include("checks.urls")),
     path("api/v1/", include("accounts.api_urls")),
     path("", include("accounts.urls")),
