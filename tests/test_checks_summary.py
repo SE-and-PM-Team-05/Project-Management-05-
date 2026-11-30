@@ -51,6 +51,12 @@ def test_unknown_gives_false(check):
     assert all_checks_passed(replaced(check, "UNKNOWN")) is False
 
 
+def test_stale_list_result_still_counts():
+    """REQ-FUNC-047, REQ-FUNC-073: a result from an out-of-date list still passes; `stale` only flags its age."""
+    checks = [{**e, "stale": True} if e["check"] == "listedAsFakeCompany" else e for e in ALL_EXPECTED]
+    assert all_checks_passed(checks) is True
+
+
 @pytest.mark.parametrize("result", ["TRUE", "FALSE", "UNKNOWN"])
 def test_hfu_is_ignored(result):
     """REQ-FUNC-047, REQ-FUNC-034: onHfuList is informational and never changes the summary."""

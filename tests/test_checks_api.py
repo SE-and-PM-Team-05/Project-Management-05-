@@ -502,7 +502,7 @@ def test_req_func_046_html_page_shows_true_false_values(client, vies):
     assert CheckRequestResult.objects.get(check_name="listedAsFakeCompany").stale is True
     row = re.search(r"<td>listedAsFakeCompany</td>.*?</tr>", page, re.S).group()
     assert "<td>yes</td>" in row
-    # Fresh enough to count: VIES valid, not on the list, HFU ignored (REQ-FUNC-047).
+    # Stale still counts: VIES valid, not on the list, HFU ignored (REQ-FUNC-047, REQ-FUNC-073).
     assert "All checks passed: yes" in page
 
 
