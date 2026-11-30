@@ -18,6 +18,9 @@ Change this page in a pull request before changing the keys in code, so all thre
   stores it: no spaces, lowercase check letter, no "FN" prefix (`123456a`).
 - Why a result is UNKNOWN goes in `reason` (SOURCE_UNAVAILABLE, AMBIGUOUS_MATCH, NO_DETAILS_FOUND), not in `details`.
 - NOT_APPLICABLE results have no `details`.
+- UNKNOWN / SOURCE_UNAVAILABLE: `details` holds only `error`, a short language-neutral code such as `"TIMEOUT"`,
+  `"HTTP_500"` or `"NOT_CONFIGURED"` (`SourceAdapter.unavailable` in `checks/sources/base.py`, the same for every
+  source). It is empty only when the runner cuts the check off at the end of its budget (`checks/runner.py`).
 
 ## `inCompanyRegister` (Firmenbuch, REQ-FUNC-035)
 
@@ -43,7 +46,7 @@ Change this page in a pull request before changing the keys in code, so all thre
 - `status` has only these two values. Any other state the register reports (for example a company in
   liquidation) is still a registration, so `status` is `"active"` and the register's own wording goes in
   `statusText` (string, only in that case).
-- Firmenbuch unavailable: UNKNOWN / SOURCE_UNAVAILABLE, no `details`.
+- Firmenbuch unavailable: UNKNOWN / SOURCE_UNAVAILABLE, `details` only `error` (see the rules above).
 
 ## `inBusinessLicenseRegister` (GISA, REQ-FUNC-036)
 
@@ -66,7 +69,8 @@ Each license (only active licenses are listed):
   `matchedBy` is left out.
 - A match by name only is never definite (SRS UC-04, 4c): the result is UNKNOWN / AMBIGUOUS_MATCH with
   `matchedBy: "name"` and the licenses found, so a person can judge.
-- GISA unavailable: UNKNOWN / SOURCE_UNAVAILABLE, no `details`; `hasRequiredLicenses` is then UNKNOWN too.
+- GISA unavailable: UNKNOWN / SOURCE_UNAVAILABLE, `details` only `error` (see the rules above); `hasRequiredLicenses` is
+  then UNKNOWN too.
 
 ## `hasRequiredLicenses` (GISA, REQ-FUNC-037)
 
