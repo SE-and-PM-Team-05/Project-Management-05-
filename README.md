@@ -329,6 +329,7 @@ Response (shortened):
     { "check": "nameMatchesVat", "result": "TRUE", "source": "VIES", "dataTimestamp": "2026-11-02T09:42:09Z",
       "details": { "registeredName": "MUSTER BAU GMBH" } }
   ],
+  "allChecksPassed": true,
   "disclaimer": "Informational only; …"
 }
 ```
@@ -336,6 +337,8 @@ Response (shortened):
 `partner` echoes the optional fields only when they were sent, so a check with only a VAT number answers with `"partner": { "vatNumber": "ATU12345678" }`.
 
 With `Accept: text/html` the same call returns a printable HTML page with every field of the JSON response (REQ-FUNC-046; template `templates/checks/result.html`). JSON stays the default, also for `Accept: */*`. Error responses are always JSON.
+
+`allChecksPassed` is a convenience summary, not a decision (REQ-FUNC-047). It is `true` only if every applicable check has its expected value: `TRUE`, except `listedAsFakeCompany`, where `FALSE` is expected. `NOT_APPLICABLE` checks and the informational `onHfuList` are ignored, and any `UNKNOWN` makes it `false`. The rule is `all_checks_passed` in `checks/results.py`. A list-based result from an out-of-date list (`stale: true`) still counts: it is the answer from the last good copy, and the `stale` flag next to it shows how old the list is (REQ-FUNC-073).
 
 In the browser, Request Users start a check from **New check** in the menu (`/checks/new`, UC-05). The form has the same fields as the API body (license codes comma-separated), goes through the same validation and check service (`run_and_store` in `checks/views.py`, REQ-FUNC-042) and shows the result page. It is stored with `channel` `web`.
 
