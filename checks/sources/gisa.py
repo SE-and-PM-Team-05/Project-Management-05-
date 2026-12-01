@@ -4,7 +4,8 @@ GISA's public interface V2 (SOAP 1.1, BMWET) can't be searched by VAT number, on
 GISA number (interface documentation V2, SearchPersonJur). So, like the Firmenbuch check:
 
 - FN given: SearchPersonJur by FN, then GetGewerbeV2 for each license found, which gives the license's dates
-  and its responsible person. At least one active license → TRUE; none, or not in GISA → FALSE.
+  and its responsible person. At least one active license → TRUE; none, or not in GISA at all → FALSE. Licenses
+  found only under another FN, or more than MAX_DETAILS → UNKNOWN / NO_DETAILS_FOUND, never FALSE.
 - No FN: SearchPersonJur by the name VIES returned, else by the given company name. A match by name is never
   definite (SRS UC-04, 5c): UNKNOWN / AMBIGUOUS_MATCH with the licenses found, so a person can judge; no
   match → UNKNOWN / NO_DETAILS_FOUND. A name search never gives FALSE.
@@ -45,9 +46,11 @@ SERVICE_NS = "http://gisa.wien.gv.at/public_svc/V2"
 # Namespace of the fields inside `input` (xsd3 has no target namespace). Confirm with the first live call.
 INPUT_NS = ""
 ACTION = SERVICE_NS + "/IGisaPublic/"
-# A name search reads the details of each license found; more than this are listed from the search answer
-# alone (no responsible person or start date), so the check stays within its 8 s budget (REQ-INT-013).
-MAX_DETAILS = 10
+# Each license found is read with its own GetGewerbeV2 call, one after another. With more licenses than this,
+# none is read, so the check stays within its 8 s budget (REQ-INT-013): they are listed from the search answer
+# alone (no responsible person or start date, dormant ones not left out) and the result is UNKNOWN, never a
+# TRUE from a partial list. Same as MAX_EXTRACTS in firmenbuch.py.
+MAX_DETAILS = 5
 # GISA is Austrian, so "today" for an end date is today in Vienna.
 VIENNA = ZoneInfo("Europe/Vienna")
 # Meldung code for an unknown or expired API key (interface documentation V2, error codes).
@@ -194,10 +197,17 @@ def _person_name(person):
 
 
 def responsible_person(gewerbe, today):
-    """The current commercial manager; without one, the license holder if it is a natural person."""
-    manager = _child(gewerbe, "GeschaeftsfuehrerDaten", "Geschaeftsfuehrer")
-    if manager is not None and not _has_ended(manager, today) and _person_name(_child(manager, "NatPerson")):
-        return _person_name(_child(manager, "NatPerson"))
+    """The first manager whose appointment hasn't ended; without one, the holder if it is a natural person.
+
+    All managers are looked at, the current one and those under Historie, in any order, so a former manager
+    listed first never hides the current one.
+    """
+    data = _child(gewerbe, "GeschaeftsfuehrerDaten")
+    managers = _children(data, "Geschaeftsfuehrer") + _children(_child(data, "Historie"), "Geschaeftsfuehrer")
+    for manager in managers:
+        name = _person_name(_child(manager, "NatPerson"))
+        if name and not _has_ended(manager, today):
+            return name
     return _person_name(_child(gewerbe, "InhaberDaten", "Inhaber", "NatPerson"))
 
 
@@ -205,7 +215,8 @@ def parse_details(result, today):
     """One license from a GetGewerbeV2 result as a `licenses` entry, or None if it isn't active today."""
     gewerbe = _child(result, "Gewerbe")
     license_ = _child(gewerbe, "BerechtigungDaten", "Berechtigung")
-    if license_ is None or _has_ended(license_, today) or _text(license_, "Ruhend", "IstRuhend") == "true":
+    # IstRuhend is an xs:boolean, which may be written "true" or "1".
+    if license_ is None or _has_ended(license_, today) or _text(license_, "Ruhend", "IstRuhend") in ("true", "1"):
         return None
     entry = {
         "gisaNumber": _text(gewerbe, "GISAZahl"),
@@ -215,6 +226,12 @@ def parse_details(result, today):
         "activeSince": _date(_text(license_, "RechtswirksamAb")),
     }
     # Empty values are left out (register-result-details.md).
+    return {key: value for key, value in entry.items() if value}
+
+
+def holder(hit):
+    """Who holds a license found by name, so a person can tell several companies apart (AMBIGUOUS_MATCH)."""
+    entry = {"companyRegisterNumber": hit["companyRegisterNumber"], "registeredName": hit["holderName"]}
     return {key: value for key, value in entry.items() if value}
 
 
@@ -245,24 +262,36 @@ class GisaAdapter(SourceAdapter):
         except SourceUnavailable as error:
             return self.unavailable(error.code)
 
-    def _active_licenses(self, hits, key, deadline):
-        """The active licenses among `hits`, each read with GetGewerbeV2; and the time of the last answer."""
+    def _active_licenses(self, hits, key, deadline, with_holder=False):
+        """The active licenses among `hits` (at most MAX_DETAILS), each read with GetGewerbeV2; and the time of
+        the last answer. `with_holder` adds each license's holder (name search).
+        """
         today = today_in_vienna()
         licenses, queried_at = [], None
         for hit in hits:
             result, queried_at = _call("GetGewerbeV2", build_details_request(key, hit["gisaNumber"]), deadline)
             entry = parse_details(result, today)
             if entry is not None:
-                licenses.append(entry)
+                licenses.append(entry | (holder(hit) if with_holder else {}))
         return licenses, queried_at
 
     def _by_fn(self, fn, key, deadline):
         result, queried_at = _call("SearchPersonJur", build_search_request(key, fn=fn), deadline)
         # Keep only licenses of this FN, in case GISA's search is not exact.
-        hits = [h for h in parse_search(result) if h["companyRegisterNumber"] in ("", fn)]
-        if not hits:
+        found = parse_search(result)
+        if not found:
             # Not in GISA at all: FALSE, `licenses` empty and no `matchedBy` (register-result-details.md).
             return self.result(CHECK, FALSE, queried_at, details={"licenses": []})
+        hits = [h for h in found if h["companyRegisterNumber"] in ("", fn)]
+        if not hits:
+            # GISA found licenses, but none under this FN as written here (e.g. "0123456a" or with a court
+            # suffix). The format is still open (SCRUM-84), so this is never FALSE.
+            return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at)
+        if len(hits) > MAX_DETAILS:
+            # Too many to read within the budget, and a partial list could make hasRequiredLicenses wrong: the
+            # licenses are listed from the search answer for a person to check, but the result stays UNKNOWN.
+            details = {"matchedBy": "companyRegisterNumber", "licenses": [search_entry(h) for h in hits]}
+            return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at, details)
         licenses, answered_at = self._active_licenses(hits, key, deadline)
         details = {"matchedBy": "companyRegisterNumber", "licenses": licenses}
         return self.result(CHECK, TRUE if licenses else FALSE, answered_at or queried_at, details=details)
@@ -278,10 +307,10 @@ class GisaAdapter(SourceAdapter):
             # A name search never says "no licenses" (SRS UC-04, 5c).
             return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at)
         if len(hits) > MAX_DETAILS:
-            licenses = [search_entry(h) for h in hits]
-        else:
-            licenses, answered_at = self._active_licenses(hits, key, deadline)
-            queried_at = answered_at or queried_at
-            if not licenses:
-                return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at)
+            licenses = [search_entry(h) | holder(h) for h in hits]
+            return self.unknown(CHECK, AMBIGUOUS_MATCH, queried_at, {"matchedBy": "name", "licenses": licenses})
+        licenses, answered_at = self._active_licenses(hits, key, deadline, with_holder=True)
+        queried_at = answered_at or queried_at
+        if not licenses:
+            return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at)
         return self.unknown(CHECK, AMBIGUOUS_MATCH, queried_at, {"matchedBy": "name", "licenses": licenses})
