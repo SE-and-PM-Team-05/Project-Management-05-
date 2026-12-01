@@ -4,7 +4,7 @@ from django.urls import include, path
 from django.views.generic import TemplateView
 
 from checks.listing import check_list
-from checks.views import check_form
+from checks.views import check_detail, check_form
 
 
 def healthz(request):
@@ -18,6 +18,7 @@ urlpatterns = [
     path("oidc/", include("mozilla_django_oidc.urls")),
     path("checks/", check_list, name="check_list"),
     path("checks/new", check_form, name="check_form"),
+    path("checks/<uuid:request_id>/", check_detail, name="check_detail"),
     path("api/v1/", include("checks.urls")),
     path("api/v1/", include("accounts.api_urls")),
     path("", include("accounts.urls")),

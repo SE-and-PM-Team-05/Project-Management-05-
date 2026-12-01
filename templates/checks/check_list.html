@@ -69,7 +69,7 @@ be is open with the Product Owner.
               {% endfor %}
             </ul>
           </td>
-          <td><code>{{ check_request.id }}</code></td>
+          <td><a href="{% url 'check_detail' check_request.id %}"><code>{{ check_request.id }}</code></a></td>
         </tr>
       {% empty %}
         <tr><td colspan="7">{% if has_any_request %}{% translate "No checks match these filters." %}{% else %}{% translate "Your organization has no checks yet." %}{% endif %}</td></tr>

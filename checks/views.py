@@ -7,9 +7,9 @@ from dataclasses import replace
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.http import HttpResponseForbidden, JsonResponse
+from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.middleware.csrf import CsrfViewMiddleware
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils.cache import patch_vary_headers
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -19,7 +19,7 @@ from accounts.rate_limit import count_check
 
 from .forms import parse_check_input
 from .models import CheckRequest, CheckRequestResult
-from .results import utc_now
+from .results import all_checks_passed, utc_now
 from .runner import run_checks
 
 logger = logging.getLogger(__name__)
@@ -157,7 +157,9 @@ def check_form(request):
             quota = count_check(user)  # the same per-user limit as the API (REQ-SEC-003)
             if quota.allowed:
                 body = run_and_store(user, partner, reference, received_at, CheckRequest.CHANNEL_WEB)
-                return render_result_page(request, body)
+                # POST → redirect → the stored request: reloading the result page never runs and stores the
+                # check a second time (SCRUM-90, review of SCRUM-85).
+                return redirect("check_detail", request_id=body["requestId"])
             context = {"values": values, "errors": {}, "rate_limited": rate_limit_message(quota)}
             response = render(request, "checks/check_form.html", context, status=429)
             response["Retry-After"] = str(quota.reset_seconds)
@@ -165,7 +167,7 @@ def check_form(request):
     return render(request, "checks/check_form.html", {"values": values, "errors": errors})
 
 
-def render_result_page(request, body):
+def render_result_page(request, body, **extra):
     """The JSON body as a printable HTML page with the same content (REQ-FUNC-046)."""
     checks = [
         {**check, "details_text": json.dumps(check["details"], indent=2, ensure_ascii=False)}
@@ -173,7 +175,43 @@ def render_result_page(request, body):
         else check
         for check in body["checks"]
     ]
-    return render(request, "checks/result.html", {"body": body, "checks": checks})
+    return render(request, "checks/result.html", {"body": body, "checks": checks, **extra})
+
+
+@login_required
+def check_detail(request, request_id):
+    """GET /checks/<id>/: one stored request with every stored field and who made it (REQ-FUNC-054, UC-06).
+
+    Review Users and Org Admins see every request of their organization; a Request User sees their own
+    requests (SRS Appendix A), which is where the web form sends them after a check. A request of another
+    organization, or another user's request for a plain Request User, answers 404 (REQ-FUNC-013).
+    """
+    user = request.user
+    if not user.organization_id:
+        # The Super Admin has no organization and never sees request content (REQ-FUNC-063).
+        return HttpResponseForbidden(_("Only members of an organization can see its checks."))
+    requests = CheckRequest.objects.filter(organization=user.organization)
+    if not user.can_view_organization_requests:
+        requests = requests.filter(requested_by=user)
+    check_request = (
+        requests.select_related("organization", "requested_by")
+        .prefetch_related("results")
+        .filter(pk=request_id)
+        .first()
+    )
+    if check_request is None:
+        raise Http404
+    body = check_request.to_json()
+    body["disclaimer"] = str(DISCLAIMER)  # REQ-FUNC-048
+    requester = check_request.requested_by
+    return render_result_page(
+        request,
+        body,
+        # Who made it (REQ-FUNC-054): the stored name is in the body; the email only while the user exists.
+        requester_email=requester.email if requester else None,
+        requester_deleted=requester is None,
+        back_to_list=user.can_view_organization_requests,
+    )
 
 
 def store_check_request(user, partner, reference, checks, received_at, channel, token=None):
@@ -198,6 +236,8 @@ def store_check_request(user, partner, reference, checks, received_at, channel, 
             reference=reference,
             received_at=received_at,
             completed_at=utc_now(),
+            # Stored, not worked out on every read, so the evidence never changes (REQ-FUNC-047, REQ-FUNC-051).
+            all_checks_passed=all_checks_passed([result.to_json() for result in checks]),
         )
         CheckRequestResult.objects.bulk_create(
             CheckRequestResult(

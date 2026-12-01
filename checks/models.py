@@ -13,6 +13,8 @@ field of REQ-FUNC-050 (SRS OD-02) is kept:
 - sync timestamps of the lists used: CheckRequestResult.data_timestamp, which for a list source (BMF, HFU)
   is the time of the sync that the result is based on (SRS 3.2.4, Appendix B)
 - references the source returns: CheckRequestResult.details, e.g. details.requestIdentifier from VIES
+- the allChecksPassed summary (REQ-FUNC-047): CheckRequest.all_checks_passed, stored with the request so a later
+  change of the rule in checks/results.py never changes what an old request shows (REQ-FUNC-051, SCRUM-90)
 """
 
 import uuid
@@ -22,7 +24,7 @@ from django.db import models
 
 from accounts.models import Organization
 
-from .results import NOT_APPLICABLE, all_checks_passed, format_utc
+from .results import NOT_APPLICABLE, format_utc
 
 
 class ImmutableQuerySet(models.QuerySet):
@@ -83,6 +85,9 @@ class CheckRequest(ImmutableModel):
 
     received_at = models.DateTimeField()
     completed_at = models.DateTimeField()
+    # Worked out once, when the request is stored. Empty for requests stored before SCRUM-90; those are not
+    # filled in afterwards, because that would apply today's rule to old evidence.
+    all_checks_passed = models.BooleanField(null=True, blank=True)
 
     class Meta:
         # Requests are always listed per organization, newest first (REQ-PERF-005).
@@ -117,7 +122,8 @@ class CheckRequest(ImmutableModel):
         if self.reference:
             data["reference"] = self.reference
         data["checks"] = [result.to_json() for result in self.results.all()]
-        data["allChecksPassed"] = all_checks_passed(data["checks"])  # REQ-FUNC-047
+        if self.all_checks_passed is not None:
+            data["allChecksPassed"] = self.all_checks_passed  # REQ-FUNC-047, as stored
         return data
 
 
