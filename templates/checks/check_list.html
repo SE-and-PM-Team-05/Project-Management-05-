@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% load i18n tz %}
+{% comment %}
+REQ-FUNC-052 (SCRUM-89): the organization's stored check requests with filters, sorting and paging.
+Results are shown as stored (TRUE, FALSE, UNKNOWN with its reason, NOT_APPLICABLE); UNKNOWN is never shown as a
+pass or a fail (SRS 3.2.4). The allChecksPassed summary (REQ-FUNC-047) is not listed (yet); whether it should
+be is open with the Product Owner.
+{% endcomment %}
+{% block title %}{% translate "Checks" %} – BizPartnerCheck{% endblock %}
+{% block content %}
+<style>
+  body { max-width: 72rem; }
+  .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0 1rem; }
+  .filters label { margin-top: .5rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin-top: 1.5rem; }
+  th, td { border: 1px solid #ccc; padding: .3rem .5rem; text-align: left; vertical-align: top; }
+  td ul { margin: 0; padding-left: 1rem; }
+  .pages { margin-top: 1rem; }
+  .pages a, .pages span { margin-right: 1rem; }
+</style>
+
+<h1>{% translate "Checks" %}</h1>
+
+<form method="get">
+  <div class="filters">
+    {% for field in form.visible_fields %}
+      <div>
+        {{ field.label_tag }}
+        {{ field }}
+        {{ field.errors }}
+      </div>
+    {% endfor %}
+  </div>
+  {{ form.sort }}
+  {{ form.non_field_errors }}
+  <button type="submit">{% translate "Filter" %}</button>
+  <a class="button" href="{% url 'check_list' %}">{% translate "Reset" %}</a>
+</form>
+
+{% if page is None %}
+  <p>{% translate "Correct the filters to see the checks." %}</p>
+{% else %}
+  <p>
+    {% blocktranslate count total=page.paginator.count %}{{ total }} check found.{% plural %}{{ total }} checks found.{% endblocktranslate %}
+  </p>
+  <table>
+    <thead>
+      <tr>
+        {% for header in headers %}
+          <th><a href="{% querystring sort=header.sort page=None %}">{{ header.label }}</a> {{ header.arrow }}</th>
+        {% endfor %}
+        <th>{% translate "Channel" %}</th>
+        <th>{% translate "Results" %}</th>
+        <th>{% translate "Request ID" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for check_request in page %}
+        <tr>
+          <td>{{ check_request.received_at|utc|date:"Y-m-d H:i:s" }}</td>
+          <td>{{ check_request.vat_number }}</td>
+          <td>{{ check_request.company_name|default:"–" }}</td>
+          <td>{{ check_request.requested_by_name }}</td>
+          <td>{{ check_request.get_channel_display }}{% if check_request.token_name %} ({{ check_request.token_name }}){% endif %}</td>
+          <td>
+            <ul>
+              {% for result in check_request.results.all %}
+                <li>{{ result.check_name }}: {{ result.result }}{% if result.reason %} / {{ result.reason }}{% endif %}</li>
+              {% endfor %}
+            </ul>
+          </td>
+          <td><code>{{ check_request.id }}</code></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7">{% if has_any_request %}{% translate "No checks match these filters." %}{% else %}{% translate "Your organization has no checks yet." %}{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if page.has_other_pages %}
+    <nav class="pages">
+      {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">{% translate "Previous" %}</a>{% endif %}
+      <span>{% blocktranslate with number=page.number pages=page.paginator.num_pages %}Page {{ number }} of {{ pages }}{% endblocktranslate %}</span>
+      {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">{% translate "Next" %}</a>{% endif %}
+    </nav>
+  {% endif %}
+{% endif %}
+{% endblock %}
