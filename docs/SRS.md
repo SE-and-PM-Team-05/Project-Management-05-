@@ -1,7 +1,7 @@
 # Software Requirements Specification
 ## For BizPartnerCheck
 
-Version 2.11 (combined team version)  
+Version 2.12 (combined team version)  
 Prepared by Luka Herceg, Elias Hoffstadt, WŚ and Tony  
 Practical Projects 2026/27  
 2026-10-22
@@ -32,6 +32,7 @@ Practical Projects 2026/27
 | Team | 2026-11-26 | FUNC-004: a VIES error code such as `INVALID_INPUT` at registration counts as "VIES unavailable" (organization registered, marked "VAT unverified"), not as an invalid number (review of the SCRUM-52 PR) | 2.10 |
 | Team | 2026-11-26 | SEC-004: the admin login's failed-login counter is kept in a database table (`accounts.LoginFailure`) instead of Django's cache, so simultaneous failures are each counted (review of the SCRUM-54 PR) | 2.10 |
 | Team | 2026-11-28 | Customer decision (28.11.): the Firmenbuch cannot be searched by VAT number, only by FN or company name, so a check runs VIES first and uses the name VIES returns: the Firmenbuch is searched by FN, else by that name; the BMF check also matches by the VIES name and by the FN found in the Firmenbuch. A name search never gives "not registered". Impact: FUNC-033, FUNC-035, FUNC-039, INT-013 (time budget of dependent checks), UC-04 step 4, the Firmenbuch and BMF rows in 3.1.3, A1, OD-01, OD-06, Appendix B example, Appendix C C-14; the checks no longer all run in parallel (SCRUM-43, SCRUM-93, SCRUM-96, SCRUM-97) | 2.11 |
+| Luka Herceg | 2026-11-28 | OD-01: the options for a name-only match on the fake-company list are listed, with the team's proposal C (VIES name and postcode must both match for TRUE, otherwise UNKNOWN), to be decided by the customer at the Sprint 3 review. FUNC-033 is unchanged until then (SCRUM-93, SCRUM-97) | 2.12 |
 
 ## 1. Introduction
 BizPartnerCheck is a multi-tenant web service that runs the due-diligence checks a construction company must perform on a prospective business partner in one request, and stores the result as evidence. Section 1 states purpose, scope and process; Section 2 describes the business case, stakeholders, use cases and constraints; Section 3 lists the verifiable requirements; Section 4 explains how they are verified; Section 5 holds supporting material.
@@ -637,7 +638,7 @@ BO-6 (workflow on time) is covered by REQ-DEAD-001, REQ-POC-001…003 and the ap
 
 | ID | Decision or risk | Affects | Owner |
 |---|---|---|---|
-| OD-01 | Is a name-only match on the fake-company list acceptable as UNKNOWN / AMBIGUOUS_MATCH? Since 2.11 this also covers the name VIES returns for the VAT number: should a match of the VIES name with an entry that has no VAT number and no FN still be UNKNOWN, or count as listed? | FUNC-033 | Customer |
+| OD-01 | Is a name-only match on the fake-company list acceptable as UNKNOWN / AMBIGUOUS_MATCH? Since 2.11 this also covers the name VIES returns for the VAT number: should a match of the VIES name with an entry that has no VAT number and no FN still be UNKNOWN, or count as listed? Options: (A) always UNKNOWN (current rule); (B) always TRUE; (C) TRUE only if the VIES name and the postcode of the VIES address both match the entry, read with the same postcode rule as FUNC-035; if no postcode can be read from the VIES address, or the match is on the company name the caller entered, UNKNOWN; (D) TRUE for a match of the VIES name, UNKNOWN for a match of the company name the caller entered. **Team proposal: C**, because two independent official values must agree before a partner is reported as listed, while a company that only shares a name stays UNKNOWN. With C, a listed company that has moved since it was listed stays UNKNOWN instead of TRUE; this is the safe way to fail, but it should be decided knowingly. | FUNC-033 | Customer |
 | OD-02 | Which fields must a stored request contain to count as legal proof? FUNC-050 is the proposal. | FUNC-050 | Customer |
 | OD-03 | Which GISA trade codes count as "necessary licenses", or does the caller always supply them? | FUNC-037 | Customer |
 | OD-04 | Meeting rhythm (proposed: end of every sprint) and final acceptance date. | A6, DEAD-001 | Customer and team |

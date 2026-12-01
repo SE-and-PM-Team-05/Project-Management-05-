@@ -108,6 +108,7 @@ def test_req_func_045_response_has_appendix_b_shape(api, vies):
     }
     assert body["reference"] == "PO-4711"
     assert "no liability" in body["disclaimer"]  # REQ-FUNC-048
+    assert isinstance(body["allChecksPassed"], bool)  # REQ-FUNC-047
     # Only the checks implemented so far; nothing invented for the others.
     assert [c["check"] for c in body["checks"]] == [
         "vatValid",
@@ -170,6 +171,7 @@ def test_req_int_012_vies_outage_still_returns_200_with_unknown(api, vies):
     # Other sources are independent of VIES and still answer (REQ-FUNC-039).
     assert checks["onHfuList"]["result"] == "FALSE"
     assert "no liability" in response.json()["disclaimer"]
+    assert response.json()["allChecksPassed"] is False  # UNKNOWN is never a pass (REQ-FUNC-047)
 
 
 # --- VAT number only (SCRUM-93: REQ-FUNC-030, REQ-FUNC-032) ---
@@ -500,6 +502,8 @@ def test_req_func_046_html_page_shows_true_false_values(client, vies):
     assert CheckRequestResult.objects.get(check_name="listedAsFakeCompany").stale is True
     row = re.search(r"<td>listedAsFakeCompany</td>.*?</tr>", page, re.S).group()
     assert "<td>yes</td>" in row
+    # Stale still counts: VIES valid, not on the list, HFU ignored (REQ-FUNC-047, REQ-FUNC-073).
+    assert "All checks passed: yes" in page
 
 
 @pytest.mark.parametrize("accept", [None, "*/*", "application/json", "text/html;q=0.5, application/json"])
@@ -510,6 +514,28 @@ def test_req_func_046_json_stays_the_default(api, vies, accept):
     assert response["Content-Type"] == "application/json"
     assert "requestId" in response.json()
     assert "Accept" in response["Vary"]
+
+
+# transaction=True: the runner's BMF thread must see the committed sync (as in test_checks_bmf.py).
+@pytest.mark.django_db(transaction=True)
+def test_req_func_047_all_checks_passed_in_the_response(client, vies):
+    """REQ-FUNC-047: valid VAT, matching name, not on the synced fake-company list → true; HFU FALSE is ignored."""
+    now = timezone.now()
+    SyncLog.objects.create(
+        source=SyncLog.SOURCE_BMF, start_time=now, end_time=now, outcome=SyncLog.OUTCOME_SUCCESS
+    )  # fmt: skip
+    client.force_login(make_user(is_request_user=True))
+    body = post(client, VALID_INPUT).json()
+    assert checks_of_body(body)["listedAsFakeCompany"]["result"] == "FALSE"
+    assert checks_of_body(body)["onHfuList"]["result"] == "FALSE"
+    assert body["allChecksPassed"] is True
+
+
+def test_req_func_047_unsynced_fake_company_list_gives_false(api, vies):
+    """REQ-FUNC-047: without a BMF sync listedAsFakeCompany is UNKNOWN, so the summary is false."""
+    body = post(api, VALID_INPUT).json()
+    assert checks_of_body(body)["listedAsFakeCompany"]["result"] == "UNKNOWN"
+    assert body["allChecksPassed"] is False
 
 
 def checks_of_body(body):
