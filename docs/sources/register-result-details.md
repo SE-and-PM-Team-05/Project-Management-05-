@@ -53,22 +53,28 @@ Change this page in a pull request before changing the keys in code, so all thre
 | Key | Type | When | Example |
 |---|---|---|---|
 | `licenses` | list of licenses (below) | always for TRUE and FALSE | |
-| `matchedBy` | `"vatNumber"`, `"companyRegisterNumber"` or `"name"` | partner found in GISA | `"vatNumber"` |
+| `matchedBy` | `"companyRegisterNumber"` or `"name"` | partner found in GISA | `"companyRegisterNumber"` |
 
 Each license (only active licenses are listed):
 
 | Key | Type | Example |
 |---|---|---|
 | `gisaNumber` | string | `"12345678"` |
-| `licenseCode` | string, the code a caller passes in `requiredLicenseCodes` | `"BAUMEISTER"` |
+| `licenseCode` | string, GISA's trade key (`GewerbeSchluessel`), the code a caller passes in `requiredLicenseCodes` | `"BAUMEISTER"` |
 | `name` | string, the license wording from GISA | `"Baumeister"` |
 | `responsiblePerson` | string | `"Maria Muster"` |
 | `activeSince` | date | `"2019-05-02"` |
 
-- TRUE: at least one active license. FALSE: `licenses` is `[]`; if the partner isn't in GISA at all,
-  `matchedBy` is left out.
-- A match by name only is never definite (SRS UC-04, 5c): the result is UNKNOWN / AMBIGUOUS_MATCH with
-  `matchedBy: "name"` and the licenses found, so a person can judge.
+- GISA cannot be searched by VAT number, only by FN, name or GISA number (GISA interface V2,
+  `SearchPersonJur`). With an FN it is searched by FN (`matchedBy: "companyRegisterNumber"`); without one, by
+  the name VIES returns, else by the given company name (`matchedBy: "name"`), as for the Firmenbuch.
+- TRUE: at least one active license (not ended, not dormant). FALSE, only when searched by FN: `licenses` is
+  `[]`; if the partner isn't in GISA at all, `matchedBy` is left out.
+- `responsiblePerson` is the current commercial manager (gewerberechtlicher Geschäftsführer), else the holder
+  if it is a natural person; left out if there is neither.
+- A match by name only is never definite (SRS UC-04, 4c): the result is UNKNOWN / AMBIGUOUS_MATCH with
+  `matchedBy: "name"` and the licenses found, so a person can judge. No match, or only inactive licenses:
+  UNKNOWN / NO_DETAILS_FOUND, no `details`.
 - GISA unavailable: UNKNOWN / SOURCE_UNAVAILABLE, `details` only `error` (see the rules above); `hasRequiredLicenses` is
   then UNKNOWN too.
 
@@ -104,7 +110,7 @@ use this as test data for the result page before the adapters exist.
     "check": "inBusinessLicenseRegister", "result": "TRUE", "source": "GISA",
     "dataTimestamp": "2026-11-19T09:42:13Z",
     "details": {
-      "matchedBy": "vatNumber",
+      "matchedBy": "companyRegisterNumber",
       "licenses": [
         { "gisaNumber": "12345678", "licenseCode": "BAUMEISTER", "name": "Baumeister",
           "responsiblePerson": "Maria Muster", "activeSince": "2019-05-02" }
@@ -123,3 +129,7 @@ use this as test data for the result page before the adapters exist.
 
 - The example values (license codes, GISA number format) are made up. Antonia and Maryam replace them with real
   ones after the first live lookup (SCRUM-80, SCRUM-84) and note the register field each key comes from.
+- To decide (team, SCRUM-96): in a VAT-only check there is no FN, so GISA is searched by name and gives
+  UNKNOWN / AMBIGUOUS_MATCH at best. If GISA runs after the Firmenbuch and searches by the FN the Firmenbuch
+  found (as the BMF check does), it can give TRUE or FALSE; `matchedBy` stays `"companyRegisterNumber"`. The
+  example above assumes that.
