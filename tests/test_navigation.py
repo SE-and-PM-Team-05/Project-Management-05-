@@ -9,6 +9,7 @@ from tests.test_checks_api import make_user
 TEAM = reverse("team_members")
 TOKENS = reverse("api_tokens")
 TERMS = reverse("terms")
+NEW_CHECK = reverse("check_form")
 
 
 def menu_page(client, user):
@@ -19,9 +20,9 @@ def menu_page(client, user):
 @pytest.mark.parametrize(
     "roles, linked, not_linked",
     [
-        ({"is_request_user": True}, [TOKENS], [TEAM]),
-        ({"is_review_user": True}, [TOKENS], [TEAM]),
-        ({"is_org_admin": True}, [TOKENS, TEAM], []),
+        ({"is_request_user": True}, [TOKENS, NEW_CHECK], [TEAM]),
+        ({"is_review_user": True}, [TOKENS], [TEAM, NEW_CHECK]),
+        ({"is_org_admin": True}, [TOKENS, TEAM], [NEW_CHECK]),
     ],
     ids=["request-user", "review-user", "org-admin"],
 )
