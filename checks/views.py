@@ -107,7 +107,7 @@ def _create_check(request):
 
 
 def rate_limit_message(quota):
-    return _("You started more than %(limit)d checks in a minute. Try again in %(seconds)d s.") % {
+    return _("You have already started %(limit)d checks in the last minute. Try again in %(seconds)d s.") % {
         "limit": quota.limit,
         "seconds": quota.reset_seconds,
     }
@@ -159,7 +159,9 @@ def check_form(request):
                 body = run_and_store(user, partner, reference, received_at, CheckRequest.CHANNEL_WEB)
                 return render_result_page(request, body)
             context = {"values": values, "errors": {}, "rate_limited": rate_limit_message(quota)}
-            return render(request, "checks/check_form.html", context, status=429)
+            response = render(request, "checks/check_form.html", context, status=429)
+            response["Retry-After"] = str(quota.reset_seconds)
+            return response
     return render(request, "checks/check_form.html", {"values": values, "errors": errors})
 
 

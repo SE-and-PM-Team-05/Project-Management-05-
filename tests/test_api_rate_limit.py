@@ -199,8 +199,9 @@ def test_api_and_web_form_share_the_quota(client, vies, anna, anna_token):
     response = client.post(reverse("check_form"), VALID_INPUT)
 
     assert response.status_code == 429
+    assert 1 <= int(response["Retry-After"]) <= 60
     page = response.content.decode()
-    assert "more than 30 checks in a minute" in page and "Nothing was checked" in page
+    assert "already started 30 checks" in page and "Nothing was checked" in page
     assert CheckRequest.objects.count() == 1
 
 
