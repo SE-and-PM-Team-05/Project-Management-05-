@@ -25,15 +25,27 @@ GISA can be searched by FN, company name, association register number or GISA nu
 (interface documentation V2, `SearchPersonJur`). So the check works like the Firmenbuch check:
 
 1. **FN given:** `SearchPersonJur` with `Firmenbuchnummer`, then `GetGewerbeV2` for each GISA number found.
-   At least one active license → TRUE; in GISA but none active, or not in GISA → FALSE.
+   At least one active license → TRUE; in GISA but none active, or GISA finds nothing at all → FALSE.
+   GISA finds licenses, but none under this FN as written here (e.g. `0123456a`; the format is still open) →
+   UNKNOWN / NO_DETAILS_FOUND, never FALSE.
 2. **No FN:** `SearchPersonJur` with `Name` (the name VIES returned, else the given company name), keeping only
    holders whose name matches by the rules of `nameMatchesVat` (`checks/names.py`). A name match is never
    definite (SRS UC-04, 5c): UNKNOWN / AMBIGUOUS_MATCH with `matchedBy: "name"` and the licenses found. No
    match, or only inactive licenses → UNKNOWN / NO_DETAILS_FOUND. A name search never gives FALSE.
 
 All searches ask for current entries only (`SearchHistorisch`, `SearchPhonetisch` and `SearchAuslVermittler`
-false). A name search with more than `MAX_DETAILS` (10) licenses lists them from the search answer alone,
-without `responsiblePerson` and `activeSince`, so the check stays within its 8 s budget (REQ-INT-013).
+false). Each license found is read with its own `GetGewerbeV2` call, one after another. With more than
+`MAX_DETAILS` (5, like `MAX_EXTRACTS` for the Firmenbuch) licenses, by FN or by name, none is read, so the
+check stays within its 8 s budget (REQ-INT-013): the result is UNKNOWN (by FN: NO_DETAILS_FOUND; by name:
+AMBIGUOUS_MATCH), never a TRUE from a partial list, which would also make `hasRequiredLicenses` wrong.
+
+**Exception to "only active licenses are listed":** in that case the licenses are listed from the search
+answer alone, so a person can check them. Such a list has no `responsiblePerson` and no `activeSince`, and it
+can include dormant licenses, because only `GetGewerbeV2` says whether a license is dormant. Ended licenses
+are still left out (the search asks for current entries only).
+
+A name search can find several companies, so each license found by name also names its holder:
+`companyRegisterNumber` and `registeredName` (as in the Firmenbuch `candidates`).
 
 ## Response fields used
 
@@ -46,10 +58,10 @@ One GISA entry (`Gewerbe`, with its own GISA number) is one license.
 | `BerechtigungDaten/Berechtigung/Wortlaut` | `name` |
 | `BerechtigungDaten/Berechtigung/RechtswirksamAb` | `activeSince` (date part) |
 | `BerechtigungDaten/Berechtigung/EndigungDatum` | Not active if on or before today (Vienna) |
-| `BerechtigungDaten/Berechtigung/Ruhend/IstRuhend` | Not active if `true` (a dormant license can't be exercised) |
-| `GeschaeftsfuehrerDaten/Geschaeftsfuehrer/NatPerson` | `responsiblePerson`, if the manager's `EndigungDatum` isn't past |
+| `BerechtigungDaten/Berechtigung/Ruhend/IstRuhend` | Not active if `true` or `1` (xs:boolean; a dormant license can't be exercised) |
+| `GeschaeftsfuehrerDaten/Geschaeftsfuehrer/NatPerson` (also under `Historie`) | `responsiblePerson`: the first manager whose `EndigungDatum` isn't past, in any order |
 | `InhaberDaten/Inhaber/NatPerson` | `responsiblePerson` when there is no current manager (the holder exercises it personally) |
-| `InhaberDaten/Inhaber/JurPerson/FBNummer`, `Firmenname` (search) | Keeping only hits of the partner's FN or name |
+| `InhaberDaten/Inhaber/JurPerson/FBNummer`, `Firmenname` (search) | Keeping only hits of the partner's FN or name; `companyRegisterNumber` and `registeredName` of a license found by name |
 
 A person's name is written as GISA has it: titles, first name, family name, then post-nominal titles after a
 comma (`Ing. Maria Muster, BSc`).
@@ -67,7 +79,7 @@ never look like "no licenses".
 | SOAP fault (HTTP 500), not retried | `SOAP_FAULT` |
 | Other HTTP error below 500 | `HTTP_<status>` |
 | Timeout, network error or HTTP 5xx twice | `TIMEOUT`, `NETWORK_ERROR`, `HTTP_<status>` (one retry, REQ-REL-003) |
-| Answer that isn't the expected response | `INVALID_RESPONSE` |
+| Answer that isn't the expected response, or not XML at all (e.g. an HTML maintenance page with HTTP 200) | `INVALID_RESPONSE` |
 
 ## Terms of use
 
