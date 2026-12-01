@@ -44,6 +44,7 @@ def test_user_without_organization_sees_no_organization_pages(client, db):
     page = menu_page(client, user)
     assert f'href="{TEAM}"' not in page
     assert f'href="{TOKENS}"' not in page
+    assert f'href="{reverse("register")}"' in page  # the page they can use, linked from the home page
 
 
 @pytest.mark.parametrize("page", ["home", "terms"])
