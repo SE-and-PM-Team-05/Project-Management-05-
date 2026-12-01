@@ -1,7 +1,7 @@
 # Software Requirements Specification
 ## For BizPartnerCheck
 
-Version 2.12 (combined team version)  
+Version 2.13 (combined team version)  
 Prepared by Luka Herceg, Elias Hoffstadt, WŚ and Tony  
 Practical Projects 2026/27  
 2026-10-22
@@ -33,6 +33,7 @@ Practical Projects 2026/27
 | Team | 2026-11-26 | SEC-004: the admin login's failed-login counter is kept in a database table (`accounts.LoginFailure`) instead of Django's cache, so simultaneous failures are each counted (review of the SCRUM-54 PR) | 2.10 |
 | Team | 2026-11-28 | Customer decision (28.11.): the Firmenbuch cannot be searched by VAT number, only by FN or company name, so a check runs VIES first and uses the name VIES returns: the Firmenbuch is searched by FN, else by that name; the BMF check also matches by the VIES name and by the FN found in the Firmenbuch. A name search never gives "not registered". Impact: FUNC-033, FUNC-035, FUNC-039, INT-013 (time budget of dependent checks), UC-04 step 4, the Firmenbuch and BMF rows in 3.1.3, A1, OD-01, OD-06, Appendix B example, Appendix C C-14; the checks no longer all run in parallel (SCRUM-43, SCRUM-93, SCRUM-96, SCRUM-97) | 2.11 |
 | Luka Herceg | 2026-11-28 | OD-01: the options for a name-only match on the fake-company list are listed, with the team's proposal C (VIES name and postcode must both match for TRUE, otherwise UNKNOWN), to be decided by the customer at the Sprint 3 review. FUNC-033 is unchanged until then (SCRUM-93, SCRUM-97) | 2.12 |
+| Luka Herceg | 2026-11-28 | INT-006 added: after login every page the user's roles allow is reachable from the menu or the home page, because the team page could only be reached by typing its address. Impact: one new UI requirement in Sprint 3; traced to UN-04; to be confirmed with the customer at the Sprint 3 review (3.1.1, 2.8, traceability matrix; SCRUM-95) | 2.13 |
 
 ## 1. Introduction
 BizPartnerCheck is a multi-tenant web service that runs the due-diligence checks a construction company must perform on a prospective business partner in one request, and stores the result as evidence. Section 1 states purpose, scope and process; Section 2 describes the business case, stakeholders, use cases and constraints; Section 3 lists the verifiable requirements; Section 4 explains how they are verified; Section 5 holds supporting material.
@@ -245,7 +246,7 @@ Release R1 is the minimum end-to-end workflow; R2 completes the product; R3 hold
 | Spec phase | 08.10.–22.10. | – | This SRS; POCs REQ-POC-001…003 started |
 | Sprint 1 | 22.10.–05.11. | R1 | Platform and CI, registration, login, roles, tenant isolation, VAT and name check end-to-end (FUNC-001…003, 010…013, 030…032, 045; BUILD-*, INST-*) |
 | Sprint 2 | 05.11.–19.11. | R1 | Tokens, rate limit, list syncs, fake-company and HFU checks, evidence log (FUNC-020…023, 033, 034, 039…041, 050, 051, 070…073; SEC-001…005) |
-| Sprint 3 | 19.11.–03.12. | R1 | Firmenbuch and GISA checks, review web app, HTML response, web form, verified VAT number at registration (FUNC-004, 035…038, 042, 046…048, 052…055; INT-010…016) |
+| Sprint 3 | 19.11.–03.12. | R1 | Firmenbuch and GISA checks, review web app, HTML response, web form, verified VAT number at registration, menu navigation (FUNC-004, 035…038, 042, 046…048, 052…055; INT-006, 010…016) |
 | Sprint 4 | 03.12.–17.12. | R2 | Housekeeping, audit log, Super Admin console, German UI, hardening, QoS tests – **MVP demo** (FUNC-005, 014, 024, 060…063, 074; INT-001…005; remaining QoS) |
 | Sprint 5* | 17.12.–14.01. | R3 | Risk checks if capacity allows (FUNC-080…082); polish, documentation, final presentation |
 
@@ -264,6 +265,7 @@ Screens: landing page (Register, Login), registration, login and password reset,
 | REQ-INT-003 | The UI shall work in current Chrome, Firefox, Edge and Safari at widths from 360 px to 1920 px. | All screens usable at 360 and 1440 px in each browser. | M | I | UN-11 |
 | REQ-INT-004 | The UI should meet WCAG 2.1 AA for keyboard use, labels and contrast; check states are shown as text and colour, never colour alone. | Automated accessibility scan shows no critical violations. | S | T | R11 |
 | REQ-INT-005 | Every list shall show an empty state; every failed action shall show a message naming the problem and the fix, without technical details. | Each screen inspected with no data and with a forced server error. | M | I | UN-05 |
+| REQ-INT-006 | After login, every page the user's roles allow shall be reachable by links from the menu or the home page, and the menu shall link no page the user cannot use, so that no page has to be reached by typing its address. | For a Request User, an Org Admin and a user without an organization, the menu shows exactly the pages each may use; every page is reachable from the home page by links. | S | T | UN-04 |
 
 #### 3.1.2 Hardware Interfaces
 None. Users need only a device with a current browser; no customer hardware or local server is required.
@@ -620,7 +622,7 @@ Each user need traces back to a business objective and forward to use cases and 
 | UN-01 Proof of checks | BO-2 | UC-06, UC-08 | FUNC-041, 045, 050…054, 061; REL-004; AVAIL-003 |
 | UN-02 One-step check | BO-1 | UC-04, UC-05 | FUNC-030…037, 042, 047; PERF-001, 002 |
 | UN-03 Integration | BO-3 | UC-03, UC-04 | FUNC-020, 046, 055; INT-010…015 |
-| UN-04 Access control | BO-3 | UC-02, UC-03, UC-08 | FUNC-010…012, 021…023, 062; SEC-002, 004 |
+| UN-04 Access control | BO-3 | UC-02, UC-03, UC-08 | FUNC-010…012, 021…023, 062; INT-006; SEC-002, 004 |
 | UN-05 Clear result per check | BO-1, BO-5 | UC-04, UC-05 | FUNC-032, 039, 048; INT-005, 013; REL-001, 003 |
 | UN-06 EU partners | BO-1 | UC-04 | FUNC-031, 038 |
 | UN-07 German and English | BO-4 | all UI use cases | INT-001, 002; FUNC-049 |
