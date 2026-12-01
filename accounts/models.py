@@ -69,6 +69,10 @@ class User(AbstractUser):
         default=False,
         help_text="Set for one-time passwords; the user is sent to the password change page until they change it.",
     )
+    # Rate limit (REQ-SEC-003): start of the user's current one-minute window and the check requests accepted in
+    # it, across all their tokens and the web form; changed by one atomic UPDATE in accounts.rate_limit.
+    check_window_started_at = models.DateTimeField(null=True, blank=True)
+    check_window_count = models.PositiveIntegerField(default=0)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -154,10 +158,6 @@ class ApiToken(models.Model):
     # Tokens never expire unless an expiry is set (REQ-FUNC-020).
     expires_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
-    # Rate limit (REQ-SEC-003): start of the token's current one-minute window and the calls accepted in it.
-    # Kept on the token row, so the row lock in accounts.api_auth makes the count exact across app processes.
-    rate_window_started_at = models.DateTimeField(null=True, blank=True)
-    rate_window_count = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ["-created_at", "-id"]
