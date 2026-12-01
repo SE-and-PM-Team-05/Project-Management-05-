@@ -64,12 +64,20 @@ Each license (only active licenses are listed):
 | `name` | string, the license wording from GISA | `"Baumeister"` |
 | `responsiblePerson` | string | `"Maria Muster"` |
 | `activeSince` | date | `"2019-05-02"` |
+| `companyRegisterNumber` | string, the holder's FN; only when `matchedBy` is `"name"` | `"123456a"` |
+| `registeredName` | string, the holder's name in GISA; only when `matchedBy` is `"name"` | `"Muster Bau GmbH"` |
+
+Only active licenses are listed, with one exception: with more than 5 licenses, the result is UNKNOWN and they
+are listed from GISA's search answer alone, without `responsiblePerson` and `activeSince`, and dormant ones
+can't be left out (`docs/sources/gisa.md`).
 
 - GISA cannot be searched by VAT number, only by FN, name or GISA number (GISA interface V2,
   `SearchPersonJur`). With an FN it is searched by FN (`matchedBy: "companyRegisterNumber"`); without one, by
   the name VIES returns, else by the given company name (`matchedBy: "name"`), as for the Firmenbuch.
 - TRUE: at least one active license (not ended, not dormant). FALSE, only when searched by FN: `licenses` is
-  `[]`; if the partner isn't in GISA at all, `matchedBy` is left out.
+  `[]`; if GISA finds nothing at all, `matchedBy` is left out. GISA finds licenses, but none under this FN as
+  written: UNKNOWN / NO_DETAILS_FOUND, no `details`. More than 5 licenses: UNKNOWN / NO_DETAILS_FOUND with
+  `matchedBy` and `licenses` (see the exception above).
 - `responsiblePerson` is the current commercial manager (gewerberechtlicher Geschäftsführer), else the holder
   if it is a natural person; left out if there is neither.
 - A match by name only is never definite (SRS UC-04, 5c): the result is UNKNOWN / AMBIGUOUS_MATCH with
