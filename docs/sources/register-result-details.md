@@ -95,6 +95,8 @@ can't be left out (`docs/sources/gisa.md`).
 
 - TRUE: `missingLicenseCodes` is `[]`. FALSE: it names the missing codes. Without `requiredLicenseCodes` in
   the request the check is NOT_APPLICABLE.
+- UNKNOWN when `inBusinessLicenseRegister` is UNKNOWN, with the same reason and no other `details` (a license GISA
+  didn't show can't be called missing). Without `requiredLicenseCodes` it stays NOT_APPLICABLE, even then.
 - Codes are compared ignoring case and surrounding spaces; `requiredLicenseCodes` and `missingLicenseCodes`
   repeat the codes exactly as the caller sent them. Which codes count as "necessary" stays the caller's choice
   (SRS OD-03).
