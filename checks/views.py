@@ -15,6 +15,8 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.csrf import csrf_exempt
 
+from accounts.rate_limit import count_check
+
 from .forms import parse_check_input
 from .models import CheckRequest, CheckRequestResult
 from .results import utc_now
@@ -83,16 +85,32 @@ def _create_check(request):
         # Invalid input is rejected before any source is called (REQ-FUNC-030).
         return api_error(400, "INVALID_INPUT", _("Some fields are invalid."), error.message_dict)
 
-    token = getattr(request, "api_token", None)
-    body = run_and_store(user, partner, reference, received_at, CheckRequest.CHANNEL_API, token)
-    # JSON by default, also for "*/*"; the page only when the client prefers HTML (REQ-FUNC-046).
-    if request.get_preferred_type(["application/json", "text/html"]) == "text/html":
-        response = render_result_page(request, body)
+    # Counted only now, so invalid input doesn't use up the quota; a refused request runs and stores nothing.
+    quota = count_check(user)
+    if not quota.allowed:
+        response = api_error(429, "RATE_LIMIT_EXCEEDED", rate_limit_message(quota))
+        response["Retry-After"] = str(quota.reset_seconds)
     else:
-        response = JsonResponse(body, status=200)
+        token = getattr(request, "api_token", None)
+        body = run_and_store(user, partner, reference, received_at, CheckRequest.CHANNEL_API, token)
+        # JSON by default, also for "*/*"; the page only when the client prefers HTML (REQ-FUNC-046).
+        if request.get_preferred_type(["application/json", "text/html"]) == "text/html":
+            response = render_result_page(request, body)
+        else:
+            response = JsonResponse(body, status=200)
     # The same URL answers JSON or HTML depending on Accept, so caches must keep them apart.
     patch_vary_headers(response, ["Accept"])
+    response["X-RateLimit-Limit"] = str(quota.limit)
+    response["X-RateLimit-Remaining"] = str(quota.remaining)
+    response["X-RateLimit-Reset"] = str(quota.reset_seconds)
     return response
+
+
+def rate_limit_message(quota):
+    return _("You started more than %(limit)d checks in a minute. Try again in %(seconds)d s.") % {
+        "limit": quota.limit,
+        "seconds": quota.reset_seconds,
+    }
 
 
 def run_and_store(user, partner, reference, received_at, channel, token=None):
@@ -136,8 +154,12 @@ def check_form(request):
         except ValidationError as error:
             errors = error.message_dict  # nothing is run or stored (REQ-FUNC-030)
         else:
-            body = run_and_store(user, partner, reference, received_at, CheckRequest.CHANNEL_WEB)
-            return render_result_page(request, body)
+            quota = count_check(user)  # the same per-user limit as the API (REQ-SEC-003)
+            if quota.allowed:
+                body = run_and_store(user, partner, reference, received_at, CheckRequest.CHANNEL_WEB)
+                return render_result_page(request, body)
+            context = {"values": values, "errors": {}, "rate_limited": rate_limit_message(quota)}
+            return render(request, "checks/check_form.html", context, status=429)
     return render(request, "checks/check_form.html", {"values": values, "errors": errors})
 
 

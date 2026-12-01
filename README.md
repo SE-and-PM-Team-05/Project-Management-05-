@@ -4,7 +4,7 @@ Team 05 · Software Engineering and Project Management · IMC Krems · Practical
 
 BizPartnerCheck is a multi-tenant web service that automates the due-diligence checks an Austrian construction company must run before contracting a business partner (VAT number, fake-company list, HFU list, company register, business licenses) and stores every check as evidence.
 
-- **Requirements:** [SRS v2.12](docs/SRS.md) (combined team version); changes follow REQ-CM-001 and are recorded in its Revision History
+- **Requirements:** [SRS v2.14](docs/SRS.md) (combined team version); changes follow REQ-CM-001 and are recorded in its Revision History
 - **Backlog:** Jira project [SCRUM](https://sepmimc.atlassian.net/jira/software/projects/SCRUM/boards/1)
 - **AI agent instructions:** [AGENTS.md](AGENTS.md)
 
@@ -12,7 +12,7 @@ BizPartnerCheck is a multi-tenant web service that automates the due-diligence c
 
 The Django skeleton and CI are in place (**SCRUM-17**). The app is deployed to **Render**, with the database on **Neon** and email through **Brevo** (decided in **SCRUM-42**); see [Deployment](#deployment) for the one-time setup.
 
-Organizations can register (**SCRUM-21**). The organization's own VAT number is checked with VIES at registration (**SCRUM-52**, REQ-FUNC-004): a number VIES reports invalid is rejected, and if VIES can't be reached the organization is registered anyway and marked "VAT unverified", which the Super Admin can filter for under `/admin/` → Organizations. And `POST /api/v1/checks` checks a partner by its VAT number, optionally with its company name (**SCRUM-24**, **SCRUM-93**, see [API](#api)). Users create, list and revoke API tokens on the **API tokens** page (`/tokens/`) or through `/api/v1/tokens` (**SCRUM-72**), and every API call can authenticate with one as a Bearer token (**SCRUM-71**), limited to 200 calls per minute per token (**SCRUM-73**).
+Organizations can register (**SCRUM-21**). The organization's own VAT number is checked with VIES at registration (**SCRUM-52**, REQ-FUNC-004): a number VIES reports invalid is rejected, and if VIES can't be reached the organization is registered anyway and marked "VAT unverified", which the Super Admin can filter for under `/admin/` → Organizations. And `POST /api/v1/checks` checks a partner by its VAT number, optionally with its company name (**SCRUM-24**, **SCRUM-93**, see [API](#api)). Users create, list and revoke API tokens on the **API tokens** page (`/tokens/`) or through `/api/v1/tokens` (**SCRUM-72**), and every API call can authenticate with one as a Bearer token (**SCRUM-71**), with at most 30 checks per minute per user across all tokens and the web form (**SCRUM-94**).
 
 ## Run it locally
 
@@ -286,17 +286,17 @@ curl -X POST https://<your-service>.onrender.com/api/v1/checks \
 
 ### Rate limit
 
-Each token may make **200 requests per minute** (REQ-SEC-003), counted over all endpoints. The minute starts with the first call after the previous minute ended. It is a fixed window, as the SRS describes it: a client can make 200 calls at the end of one window and 200 more right at the start of the next. Every answer to a token call carries the remaining quota:
+Each user may start **30 checks per minute** (REQ-SEC-003, SCRUM-94), counted together over all their tokens, API calls with a web session and the web form. Only accepted check requests count: invalid input (400) doesn't use up the quota, and other API calls (e.g. `/api/v1/tokens`) aren't limited. The minute starts with the first check after the previous minute ended. It is a fixed window, as the SRS describes it. Every answer to `POST /api/v1/checks` with valid input carries the remaining quota:
 
 | Header | Meaning |
 |---|---|
-| `X-RateLimit-Limit` | `200` |
-| `X-RateLimit-Remaining` | Calls left in the current minute |
+| `X-RateLimit-Limit` | `30` |
+| `X-RateLimit-Remaining` | Checks left in the current minute |
 | `X-RateLimit-Reset` | Seconds until the current minute ends |
 
-The 201st call within the minute gets **429 `RATE_LIMIT_EXCEEDED`** with `Retry-After` (seconds). It is rejected before anything else happens: no check runs and nothing is stored (UC-04, 2b). Rejected calls don't count, so waiting `Retry-After` seconds is always enough. The limit is per token, not per user: a second token has its own 200. Web-session calls have no per-token limit.
+The 31st check within the minute gets **429 `RATE_LIMIT_EXCEEDED`** with `Retry-After` (seconds); on the web form it shows a message saying when to try again. No check runs and nothing is stored (UC-04, 2b). Refused checks don't count, so waiting `Retry-After` seconds is always enough.
 
-The count is kept on the token's database row and changed under a row lock, so it is exact even when several app processes serve the same token.
+The count is kept on the user's database row and changed by one atomic `UPDATE` (`accounts/rate_limit.py`), so it is exact even when several app processes serve the same user.
 
 ### `POST /api/v1/checks` – check a business partner
 
@@ -356,7 +356,7 @@ Errors return `{"error": {"code": "…", "message": "…", "fields": {…}}}`:
 | 403 | `PERMISSION_DENIED` | User lacks the Request User role. |
 | 403 | `CSRF_FAILED` | Session call without `X-CSRFToken` header. |
 | 405 | `METHOD_NOT_ALLOWED` | Anything other than POST. |
-| 429 | `RATE_LIMIT_EXCEEDED` | More than 200 calls in a minute with this token; see [Rate limit](#rate-limit). Nothing is stored. |
+| 429 | `RATE_LIMIT_EXCEEDED` | More than 30 checks in a minute by this user (all tokens and the web form together); see [Rate limit](#rate-limit). Nothing is stored. |
 | 500 | `INTERNAL_ERROR` | Unexpected error on our side, e.g. the request could not be stored; nothing is stored then. Details only in the server log. |
 
 **Try it locally:** log in at http://localhost:8000/ (through Keycloak) with a Request User, open the browser console on that page and run:

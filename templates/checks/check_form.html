@@ -11,6 +11,7 @@ parse_check_input validates them; the result is the page of templates/checks/res
 <form method="post">
   {% csrf_token %}
   {% if errors %}<p class="errorlist">Please correct the fields marked below. Nothing was checked.</p>{% endif %}
+  {% if rate_limited %}<p class="errorlist">{{ rate_limited }} Nothing was checked.</p>{% endif %}
 
   <label for="vatNumber">VAT number</label>
   <input id="vatNumber" name="vatNumber" value="{{ values.vatNumber }}" required autofocus>

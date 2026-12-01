@@ -1,7 +1,7 @@
 # Software Requirements Specification
 ## For BizPartnerCheck
 
-Version 2.12 (combined team version)  
+Version 2.14 (combined team version)  
 Prepared by Luka Herceg, Elias Hoffstadt, WŚ and Tony  
 Practical Projects 2026/27  
 2026-10-22
@@ -33,6 +33,7 @@ Practical Projects 2026/27
 | Team | 2026-11-26 | SEC-004: the admin login's failed-login counter is kept in a database table (`accounts.LoginFailure`) instead of Django's cache, so simultaneous failures are each counted (review of the SCRUM-54 PR) | 2.10 |
 | Team | 2026-11-28 | Customer decision (28.11.): the Firmenbuch cannot be searched by VAT number, only by FN or company name, so a check runs VIES first and uses the name VIES returns: the Firmenbuch is searched by FN, else by that name; the BMF check also matches by the VIES name and by the FN found in the Firmenbuch. A name search never gives "not registered". Impact: FUNC-033, FUNC-035, FUNC-039, INT-013 (time budget of dependent checks), UC-04 step 4, the Firmenbuch and BMF rows in 3.1.3, A1, OD-01, OD-06, Appendix B example, Appendix C C-14; the checks no longer all run in parallel (SCRUM-43, SCRUM-93, SCRUM-96, SCRUM-97) | 2.11 |
 | Luka Herceg | 2026-11-28 | OD-01: the options for a name-only match on the fake-company list are listed, with the team's proposal C (VIES name and postcode must both match for TRUE, otherwise UNKNOWN), to be decided by the customer at the Sprint 3 review. FUNC-033 is unchanged until then (SCRUM-93, SCRUM-97) | 2.12 |
+| Luka Herceg | 2026-12-01 | SEC-003: the rate limit is 30 check requests per minute per user across all tokens and the web form, instead of 200 API requests per minute per token, because one user with several tokens could exceed the 200 checks per minute the service is built for (PERF-004), and the web form had no limit (SCRUM-94). Impact: SEC-003 only | 2.14 |
 
 ## 1. Introduction
 BizPartnerCheck is a multi-tenant web service that runs the due-diligence checks a construction company must perform on a prospective business partner in one request, and stores the result as evidence. Section 1 states purpose, scope and process; Section 2 describes the business case, stakeholders, use cases and constraints; Section 3 lists the verifiable requirements; Section 4 explains how they are verified; Section 5 holds supporting material.
@@ -445,7 +446,7 @@ Targets marked (proposed) are starting points for confirmation by the customer (
 |---|---|---|---|---|---|
 | REQ-SEC-001 | All traffic shall use HTTPS (TLS 1.2+) with HSTS; plain HTTP is redirected or refused. | TLS scan; HTTP call redirected. | M | T | C9 |
 | REQ-SEC-002 | User passwords shall be stored only in Keycloak (salted hashes); the Super Admin's password only as a salted hash by Django's built-in password hashing (PBKDF2 or Argon2); API tokens shall have ≥ 256 bits of randomness and be stored only as SHA-256 hashes. | Database inspection shows no plaintext secrets. | M | I | C10, UN-04 |
-| REQ-SEC-003 | The API shall allow at most 200 requests per minute per token, answering further requests with 429 and `Retry-After`; remaining quota is shown in response headers. | 201st request within a minute returns 429. | M | T | R2, UN-12 |
+| REQ-SEC-003 | The system shall accept at most 30 check requests per minute per user, counted together across all the user's API tokens and the web form, answering further requests with 429 and `Retry-After` (API) or a message naming the waiting time (web form); remaining quota is shown in the API response headers. | The 31st check request by one user within a minute is refused, also when spread over two tokens and the web form; a refused request is not run, not stored and not counted. | M | T | R2, UN-12 |
 | REQ-SEC-004 | Login shall be blocked for 15 min after 5 failed attempts for the same account (Keycloak brute-force detection for users; counter in a database table, `accounts.LoginFailure`, for the admin login). | 6th attempt refused even with correct password. | M | T | UN-04 |
 | REQ-SEC-005 | All input shall be validated server-side against a schema; database access uses parameterized queries only. | Injection strings rejected or stored as plain text. | M | T | R11 |
 | REQ-SEC-006 | Web sessions shall use Secure, HttpOnly, SameSite cookies, expire after 8 h of inactivity and protect state-changing forms against CSRF. | Cookie flags inspected; expired session leads to login. | M | T | R11 |
