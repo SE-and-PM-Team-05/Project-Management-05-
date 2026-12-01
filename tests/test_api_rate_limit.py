@@ -121,7 +121,7 @@ def test_quota_headers_on_every_check(api, vies, anna_token):
 
 
 def test_refused_check_is_not_run_not_stored_and_not_counted(api, vies, anna, anna_token):
-    """REQ-SEC-003: a refused check runs nothing, stores nothing and doesn't use up the quota (UC-04 2b)."""
+    """REQ-SEC-003: a refused check runs nothing, stores nothing and doesn't use up the quota (UC-04 4a)."""
     _, value = anna_token
     use_up(anna)
     before = User.objects.values_list("check_window_started_at", "check_window_count").get(pk=anna.pk)

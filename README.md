@@ -294,7 +294,7 @@ Each user may start **30 checks per minute** (REQ-SEC-003, SCRUM-94), counted to
 | `X-RateLimit-Remaining` | Checks left in the current minute |
 | `X-RateLimit-Reset` | Seconds until the current minute ends |
 
-The 31st check within the minute gets **429 `RATE_LIMIT_EXCEEDED`** with `Retry-After` (seconds); on the web form it shows a message saying when to try again. No check runs and nothing is stored (UC-04, 2b). Refused checks don't count, so waiting `Retry-After` seconds is always enough.
+The 31st check within the minute gets **429 `RATE_LIMIT_EXCEEDED`** with `Retry-After` (seconds); on the web form it shows a message saying when to try again. No check runs and nothing is stored (UC-04, 4a). Refused checks don't count, so waiting `Retry-After` seconds is always enough.
 
 The count is kept on the user's database row and changed by one atomic `UPDATE` (`accounts/rate_limit.py`), so it is exact even when several app processes serve the same user.
 
