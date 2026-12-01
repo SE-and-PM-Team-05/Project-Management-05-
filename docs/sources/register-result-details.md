@@ -72,7 +72,7 @@ Each license (only active licenses are listed):
   `[]`; if the partner isn't in GISA at all, `matchedBy` is left out.
 - `responsiblePerson` is the current commercial manager (gewerberechtlicher Geschäftsführer), else the holder
   if it is a natural person; left out if there is neither.
-- A match by name only is never definite (SRS UC-04, 4c): the result is UNKNOWN / AMBIGUOUS_MATCH with
+- A match by name only is never definite (SRS UC-04, 5c): the result is UNKNOWN / AMBIGUOUS_MATCH with
   `matchedBy: "name"` and the licenses found, so a person can judge. No match, or only inactive licenses:
   UNKNOWN / NO_DETAILS_FOUND, no `details`.
 - GISA unavailable: UNKNOWN / SOURCE_UNAVAILABLE, `details` only `error` (see the rules above); `hasRequiredLicenses` is
