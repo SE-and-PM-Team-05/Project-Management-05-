@@ -79,8 +79,12 @@ def details(
     manager="Maria|Muster|Ing.|",
     manager_ended="",
     owner="",
+    former_manager="",
 ):
-    """A GetGewerbeV2 answer for one license; `manager` and `owner` are "first|family|title|post-title"."""
+    """A GetGewerbeV2 answer for one license; `manager` and `owner` are "first|family|title|post-title".
+
+    `former_manager` is listed before the current one, with an appointment that ended in 2020.
+    """
 
     def person(spec):
         first, family, title, after = spec.split("|")
@@ -92,19 +96,27 @@ def details(
     end = f"<EndigungDatum>{ended}</EndigungDatum>" if ended else '<EndigungDatum xsi:nil="true"/>'
     holder = person(owner) if owner else "<JurPerson><Firmenname>Muster Bau GmbH</Firmenname></JurPerson>"
     managers = ""
-    if manager:
+    former = ""
+    if former_manager:
+        former = (
+            f"<Geschaeftsfuehrer>{person(former_manager)}<RechtswirksamAb>2010-01-01T00:00:00</RechtswirksamAb>"
+            "<EndigungDatum>2020-12-31T00:00:00</EndigungDatum></Geschaeftsfuehrer>"
+        )
+    if manager or former:
         manager_end = f"<EndigungDatum>{manager_ended}</EndigungDatum>" if manager_ended else ""
         managers = (
-            f"<GeschaeftsfuehrerDaten><Geschaeftsfuehrer>{person(manager)}"
+            f"<GeschaeftsfuehrerDaten>{former}<Geschaeftsfuehrer>{person(manager)}"
             f"<RechtswirksamAb>2019-05-02T00:00:00</RechtswirksamAb>{manager_end}"
             "</Geschaeftsfuehrer></GeschaeftsfuehrerDaten>"
+            if manager
+            else f"<GeschaeftsfuehrerDaten>{former}</GeschaeftsfuehrerDaten>"
         )
     return answer(
         "GetGewerbeV2",
         f"""<Gewerbe xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><GISAZahl>{number}</GISAZahl>
           <BerechtigungDaten><Berechtigung><GewerbeSchluessel>{code}</GewerbeSchluessel>
             <Wortlaut>{wording}</Wortlaut><RechtswirksamAb>{since}</RechtswirksamAb>{end}
-            <Ruhend><IstRuhend>{"true" if dormant else "false"}</IstRuhend></Ruhend>
+            <Ruhend><IstRuhend>{dormant if isinstance(dormant, str) else str(dormant).lower()}</IstRuhend></Ruhend>
           </Berechtigung></BerechtigungDaten>
           <InhaberDaten><Inhaber>{holder}</Inhaber></InhaberDaten>{managers}
         </Gewerbe>""",
@@ -202,17 +214,30 @@ def test_req_func_036_not_in_gisa_is_false_without_matched_by():
     assert post.call_count == 1
 
 
-def test_req_func_036_licenses_of_another_fn_are_ignored():
-    """REQ-FUNC-036: a search hit for a different FN does not count for this partner."""
-    result, post = run(BY_FN, search(("99999999", "654321b", "Andere GmbH", "1234", "Baumeister")))
-    assert result.result == FALSE
+def test_req_func_036_hits_under_another_fn_are_unknown_not_false():
+    """REQ-FUNC-036: GISA found licenses, but none under the FN as written here → UNKNOWN, never FALSE."""
+    result, post = run(BY_FN, search(("99999999", "0123456a", "Muster Bau GmbH", "1234", "Baumeister")))
+    assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
     assert post.call_count == 1
+
+
+def test_req_func_036_license_marked_dormant_with_1_is_left_out():
+    """REQ-FUNC-036: IstRuhend is an xs:boolean, so "1" also means dormant."""
+    result, _ = run(BY_FN, search(HIT), details(dormant="1"))
+    assert result.result == FALSE
+    assert result.details["licenses"] == []
 
 
 def test_req_func_036_former_manager_is_not_responsible():
     """REQ-FUNC-036: a manager whose appointment ended is not named; a natural-person holder is named instead."""
     result, _ = run(BY_FN, search(HIT), details(manager_ended="2025-01-31T00:00:00", owner="Max|Muster||BSc"))
     assert result.details["licenses"][0]["responsiblePerson"] == "Max Muster, BSc"
+
+
+def test_req_func_036_current_manager_listed_after_a_former_one_is_found():
+    """REQ-FUNC-036: a former manager listed first doesn't hide the current one."""
+    result, _ = run(BY_FN, search(HIT), details(former_manager="Otto|Alt||"))
+    assert result.details["licenses"][0]["responsiblePerson"] == "Ing. Maria Muster"
 
 
 def test_req_func_036_license_without_manager_and_legal_holder_has_no_responsible_person():
@@ -227,7 +252,19 @@ def test_req_func_036_name_match_is_ambiguous_with_licenses():
     assert (result.result, result.reason) == (UNKNOWN, AMBIGUOUS_MATCH)
     assert result.details["matchedBy"] == "name"
     assert result.details["licenses"][0]["responsiblePerson"] == "Ing. Maria Muster"
+    assert result.details["licenses"][0]["companyRegisterNumber"] == "123456a"
+    assert result.details["licenses"][0]["registeredName"] == "Muster Bau GmbH"
     assert sent(post)[1]["Name"] == "MUSTER BAU GMBH"
+
+
+def test_req_func_036_name_matches_of_several_companies_name_each_holder():
+    """REQ-FUNC-036: licenses found by name say which company holds each, so a person can tell them apart."""
+    other = ("22222222", "654321b", "Muster Bau GmbH", "5678", "Zimmermeister")
+    result, _ = run(BY_VIES_NAME, search(HIT, other), details(), details(number="22222222"))
+    assert [(lic["gisaNumber"], lic["companyRegisterNumber"]) for lic in result.details["licenses"]] == [
+        ("12345678", "123456a"),
+        ("22222222", "654321b"),
+    ]
 
 
 def test_req_func_036_given_name_is_used_when_vies_returned_none():
@@ -255,8 +292,31 @@ def test_req_int_013_many_name_matches_are_listed_without_details():
     result, post = run(BY_VIES_NAME, search(*hits))
     assert (result.result, result.reason) == (UNKNOWN, AMBIGUOUS_MATCH)
     assert len(result.details["licenses"]) == MAX_DETAILS + 1
+    assert result.details["licenses"][0] == {
+        "gisaNumber": "10000000",
+        "licenseCode": "1234",
+        "name": "Baumeister",
+        "registeredName": "Muster Bau GmbH",
+    }
+    assert post.call_count == 1
+
+
+def test_req_int_013_fn_lookup_with_many_licenses_is_unknown_not_a_partial_true():
+    """REQ-INT-013, REQ-FUNC-036: more licenses than MAX_DETAILS for an FN → UNKNOWN, listed from the search alone."""
+    hits = [(str(10000000 + i), "123456a", "Muster Bau GmbH", "1234", "Baumeister") for i in range(MAX_DETAILS + 1)]
+    result, post = run(BY_FN, search(*hits))
+    assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
+    assert result.details["matchedBy"] == "companyRegisterNumber"
+    assert len(result.details["licenses"]) == MAX_DETAILS + 1
     assert result.details["licenses"][0] == {"gisaNumber": "10000000", "licenseCode": "1234", "name": "Baumeister"}
     assert post.call_count == 1
+
+
+def test_req_func_036_max_details_matches_the_firmenbuch_limit():
+    """REQ-INT-013: GISA reads at most as many details one after another as the Firmenbuch (MAX_EXTRACTS)."""
+    from checks.sources.firmenbuch import MAX_EXTRACTS
+
+    assert MAX_DETAILS == MAX_EXTRACTS
 
 
 def test_req_func_036_no_fn_and_no_name_is_unknown_without_a_call():
@@ -294,6 +354,19 @@ def test_req_int_013_other_gisa_error_is_source_unavailable():
     assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "GISA_ERROR"})
 
 
+def test_req_int_013_gisa_error_on_a_name_search_is_source_unavailable():
+    """REQ-INT-013: Returncode ERROR on a name search → UNKNOWN / SOURCE_UNAVAILABLE, not NO_DETAILS_FOUND."""
+    result, _ = run(BY_VIES_NAME, answer("SearchPersonJur", "", returncode="ERROR", codes=["1050"]))
+    assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "GISA_ERROR"})
+
+
+def test_req_int_013_soap_fault_on_a_name_search_is_source_unavailable():
+    """REQ-INT-013: a SOAP fault on a name search → UNKNOWN / SOURCE_UNAVAILABLE, not retried."""
+    result, post = run(BY_VIES_NAME, soap(FAULT, status=500))
+    assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "SOAP_FAULT"})
+    assert post.call_count == 1
+
+
 def test_req_int_013_soap_fault_with_http_500_is_not_retried():
     """REQ-INT-013: a SOAP fault is GISA rejecting the request, so it is not asked again."""
     result, post = run(BY_FN, soap(FAULT, status=500))
@@ -315,6 +388,8 @@ def test_req_rel_003_one_retry_after_a_server_error():
         ([requests.ConnectionError(), requests.ConnectionError()], "NETWORK_ERROR"),
         ([mock.Mock(status_code=400, content=b"")], "HTTP_400"),
         ([soap("<Other/>")], "INVALID_RESPONSE"),
+        ([mock.Mock(status_code=200, content=b"<html>Wartung</html")], "INVALID_RESPONSE"),
+        ([mock.Mock(status_code=200, content=b"Service temporarily unavailable")], "INVALID_RESPONSE"),
     ],
 )
 def test_req_int_013_source_down_is_unknown_source_unavailable(responses, code):
