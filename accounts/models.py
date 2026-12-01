@@ -87,6 +87,15 @@ class User(AbstractUser):
             # save(), so the Bearer token lookup checks user.is_active as well.
             self.api_tokens.filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
 
+    @property
+    def can_view_organization_requests(self):
+        """Review Users and Org Admins see all check requests of their organization (SRS Appendix A).
+
+        The Super Admin has no organization and never sees request content (REQ-FUNC-063). Used by the
+        check list (checks.listing) and its menu link, so both apply the same rule.
+        """
+        return bool(self.organization_id) and (self.is_review_user or self.is_org_admin)
+
     def __str__(self):
         return self.email
 

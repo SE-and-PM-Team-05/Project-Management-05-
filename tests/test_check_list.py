@@ -46,9 +46,15 @@ def make_request(
     )
     CheckRequestResult.objects.bulk_create(
         CheckRequestResult(
-            request=check_request, position=position, check_name=check, result=result, reason=reason, source="VIES"
+            request=check_request,
+            position=position,
+            check_name=check,
+            result=result,
+            reason=reason,
+            source="VIES",
+            details=details[0] if details else {},
         )
-        for position, (check, result, reason) in enumerate(results)
+        for position, (check, result, reason, *details) in enumerate(results)
     )
     return check_request
 
@@ -145,11 +151,12 @@ def test_requests_of_another_organization_are_never_listed(client, reviewer):
 
 def test_navigation_links_to_the_list_for_review_users_only(client, reviewer, requester):
     """REQ-FUNC-052: Review Users find the list in the navigation; plain Request Users don't see the link."""
+    link = f'href="{URL}"'  # exact, because "New check" links to /checks/new
     client.force_login(reviewer)
-    assert URL in client.get(reverse("home")).content.decode()
+    assert link in client.get(reverse("home")).content.decode()
 
     client.force_login(requester)
-    assert URL not in client.get(reverse("home")).content.decode()
+    assert link not in client.get(reverse("home")).content.decode()
 
 
 # Filters (REQ-FUNC-052)
@@ -168,6 +175,18 @@ def test_date_range_filter_includes_both_days(client, reviewer, requester):
     ids = set(listed_ids(response))
     assert ids == {str(first_day.id), str(last_day.id)}
     assert str(before.id) not in ids and str(after.id) not in ids
+
+
+@pytest.mark.parametrize("date_to", ["9999-12-31", "0001-01-01"])
+def test_extreme_dates_do_not_fail(client, reviewer, requester, date_to):
+    """REQ-FUNC-052, REQ-INT-012: the last and first possible dates are valid filters, never a server error."""
+    check_request = make_request(reviewer.organization, requester)
+
+    response = get_list(client, reviewer, date_to=date_to)
+
+    assert response.status_code == 200
+    expected = [str(check_request.id)] if date_to.startswith("9999") else []
+    assert listed_ids(response) == expected
 
 
 def test_end_date_before_start_date_is_rejected(client, reviewer, requester):
@@ -199,6 +218,41 @@ def test_company_name_filter_ignores_case(client, reviewer, requester):
     response = get_list(client, reviewer, company_name="muster bau")
 
     assert listed_ids(response) == [str(match.id)]
+
+
+def test_company_name_filter_finds_the_name_registered_in_vies(client, reviewer, requester):
+    """REQ-FUNC-052, REQ-FUNC-030, REQ-FUNC-032: a check started with only a VAT number is found by the VIES name."""
+    vat_only = make_request(
+        reviewer.organization,
+        requester,
+        company_name="",
+        results=(
+            ("vatValid", "TRUE", ""),
+            ("nameMatchesVat", "NOT_APPLICABLE", "", {"registeredName": "MUSTER BAU GMBH"}),
+        ),
+    )
+    make_request(
+        reviewer.organization,
+        requester,
+        company_name="",
+        results=(("nameMatchesVat", "NOT_APPLICABLE", "", {"registeredName": "Andere Firma OG"}),),
+    )
+
+    response = get_list(client, reviewer, company_name="muster bau")
+
+    assert listed_ids(response) == [str(vat_only.id)]
+
+
+def test_company_name_filter_lists_a_request_once_when_typed_and_registered_names_match(client, reviewer, requester):
+    """REQ-FUNC-052: a request whose typed and registered names both match appears once."""
+    both = make_request(
+        reviewer.organization,
+        requester,
+        company_name="Muster Bau GmbH",
+        results=(("nameMatchesVat", "TRUE", "", {"registeredName": "MUSTER BAU GMBH"}),),
+    )
+
+    assert listed_ids(get_list(client, reviewer, company_name="muster")) == [str(both.id)]
 
 
 def test_user_filter_matches_name_and_email(client, reviewer, requester):
@@ -256,7 +310,7 @@ def test_check_without_result_is_rejected(client, reviewer):
 
 
 def test_unknown_results_are_shown_with_their_reason(client, reviewer, requester):
-    """REQ-FUNC-052, REQ-FUNC-047: results are listed as stored; UNKNOWN keeps its reason and there is no verdict."""
+    """REQ-FUNC-052: results are listed as stored; UNKNOWN keeps its reason and is not turned into pass or fail."""
     make_request(reviewer.organization, requester, results=(("vatValid", "UNKNOWN", "SOURCE_UNAVAILABLE"),))
 
     content = get_list(client, reviewer).content.decode()
@@ -277,6 +331,17 @@ def test_filters_combine(client, reviewer, requester):
 
 
 # Sorting and paging (REQ-FUNC-052, REQ-PERF-005)
+
+
+def test_empty_organization_gets_its_own_message(client, reviewer, requester):
+    """REQ-FUNC-052: an organization without checks is told so, instead of "no match" for its filters."""
+    assert "Your organization has no checks yet." in get_list(client, reviewer).content.decode()
+
+    make_request(reviewer.organization, requester)
+    content = get_list(client, reviewer, company_name="nothing like this").content.decode()
+
+    assert "No checks match these filters." in content
+    assert "no checks yet" not in content
 
 
 def test_newest_request_comes_first_by_default(client, reviewer, requester):
@@ -308,12 +373,16 @@ def test_list_can_be_sorted(client, reviewer, requester, sort, expected):
     assert [check_request.company_name for check_request in response.context["page"]] == expected
 
 
-def test_unknown_sort_key_is_rejected(client, reviewer):
-    """REQ-FUNC-052: only the offered sort keys are accepted, so no other field can be ordered by."""
-    response = get_list(client, reviewer, sort="organization__name")
+def test_unknown_sort_key_falls_back_to_newest_first(client, reviewer, requester):
+    """REQ-FUNC-052: an unknown sort key (e.g. an old bookmark) is ignored, so no other field can be ordered by."""
+    org = reviewer.organization
+    old = make_request(org, requester, received_at=datetime(2026, 11, 1, tzinfo=UTC))
+    new = make_request(org, requester, received_at=datetime(2026, 11, 2, tzinfo=UTC))
 
-    assert response.context["page"] is None
-    assert "sort" in response.context["form"].errors
+    response = get_list(client, reviewer, sort="organization__name", company_name="muster")
+
+    assert response.status_code == 200
+    assert listed_ids(response) == [str(new.id), str(old.id)]
 
 
 def test_list_is_paged_and_page_links_keep_the_filters(client, reviewer, requester):

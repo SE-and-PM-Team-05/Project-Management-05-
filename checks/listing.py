@@ -4,7 +4,7 @@ The filtering lives in `filter_check_requests`, apart from the web view, so the 
 the API list can reuse it. Every query starts from the requesting user's organization (REQ-FUNC-013).
 """
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from django import forms
 from django.contrib.auth.decorators import login_required
@@ -32,7 +32,6 @@ SORT_FIELDS = {
     "user": "requested_by_name",
 }
 DEFAULT_SORT = "-received"
-SORT_CHOICES = [(key, key) for field in SORT_FIELDS for key in (field, f"-{field}")]
 
 RESULT_CHOICES = [("", gettext_lazy("Any result"))] + [
     (value, value) for value in (TRUE, FALSE, UNKNOWN, NOT_APPLICABLE)
@@ -58,7 +57,9 @@ class CheckListFilterForm(forms.Form):
     requested_by = forms.CharField(label=gettext_lazy("Requested by"), required=False, max_length=300)
     check_name = forms.ChoiceField(label=gettext_lazy("Check"), required=False, choices=check_name_choices)
     result = forms.ChoiceField(label=gettext_lazy("Result"), required=False, choices=RESULT_CHOICES)
-    sort = forms.ChoiceField(required=False, choices=SORT_CHOICES, widget=forms.HiddenInput)
+    # A plain text field: an unknown key (e.g. from an old bookmark) falls back to the default order in
+    # sort_check_requests instead of making the whole form invalid.
+    sort = forms.CharField(required=False, max_length=20, widget=forms.HiddenInput)
 
     def clean_vat_number(self):
         # Same normalization as the check input (REQ-FUNC-030), so "atu 123" finds ATU12345678.
@@ -82,18 +83,24 @@ def filter_check_requests(queryset, filters):
     """Narrow `queryset` (already scoped to one organization) by the cleaned filters of CheckListFilterForm.
 
     - date range: by received_at; both dates are UTC days and inclusive
-    - VAT number, company name, requesting user: case-insensitive "contains"; the user filter matches the stored
-      name (kept even after the user is deleted) or the user's email address
+    - VAT number, company name, requesting user: case-insensitive "contains"
+    - company name: the typed name, or a name a source registered for the partner (details.registeredName of any
+      result, e.g. VIES in nameMatchesVat), so checks started with only a VAT number are found by name too
+      (SCRUM-46 note, REQ-FUNC-030, REQ-FUNC-032)
+    - requesting user: the stored name (kept even after the user is deleted) or the user's email address
     - result: requests with at least one check with this result, or with this result in the chosen check
     """
     if filters.get("date_from"):
         queryset = queryset.filter(received_at__gte=start_of_day_utc(filters["date_from"]))
-    if filters.get("date_to"):
+    # date.max has no next day; "up to the last possible day" is no limit at all.
+    if filters.get("date_to") and filters["date_to"] < date.max:
         queryset = queryset.filter(received_at__lt=start_of_day_utc(filters["date_to"] + timedelta(days=1)))
     if filters.get("vat_number"):
         queryset = queryset.filter(vat_number__icontains=filters["vat_number"])
     if filters.get("company_name"):
-        queryset = queryset.filter(company_name__icontains=filters["company_name"].strip())
+        name = filters["company_name"].strip()
+        registered = CheckRequestResult.objects.filter(request=OuterRef("pk"), details__registeredName__icontains=name)
+        queryset = queryset.filter(Q(company_name__icontains=name) | Exists(registered))
     if filters.get("requested_by"):
         user = filters["requested_by"].strip()
         queryset = queryset.filter(Q(requested_by_name__icontains=user) | Q(requested_by__email__icontains=user))
@@ -107,39 +114,31 @@ def filter_check_requests(queryset, filters):
 
 
 def sort_check_requests(queryset, sort):
-    """Order by one of SORT_CHOICES; unknown or empty keys fall back to newest first."""
+    """Order by a key of SORT_FIELDS, "-" for descending; unknown or empty keys fall back to newest first."""
     sort = sort or DEFAULT_SORT
     field = SORT_FIELDS.get(sort.lstrip("-"))
     if field is None:
         sort, field = DEFAULT_SORT, SORT_FIELDS[DEFAULT_SORT.lstrip("-")]
     ordering = [f"-{field}" if sort.startswith("-") else field]
-    return queryset.order_by(*ordering, "-received_at", "id")
-
-
-def can_view_organization_requests(user):
-    """Review Users and Org Admins see all requests of their organization (SRS Appendix A, REQ-FUNC-052).
-
-    The Super Admin has no organization and never sees request content (REQ-FUNC-063).
-    """
-    return bool(user.organization_id) and (user.is_review_user or user.is_org_admin)
+    return queryset.order_by(*ordering, "-received_at", "id"), sort
 
 
 @login_required
 def check_list(request):
     """GET /checks/: the organization's check requests with filters, sorting and paging (REQ-FUNC-052)."""
     user = request.user
-    if not can_view_organization_requests(user):
+    # Review Users and Org Admins only (SRS Appendix A); the same rule shows the menu link.
+    if not user.can_view_organization_requests:
         return HttpResponseForbidden(_("Only Review Users and Org Admins can see the organization's checks."))
 
     form = CheckListFilterForm(request.GET)
     page = None
     sort = DEFAULT_SORT
+    organization_requests = CheckRequest.objects.filter(organization=user.organization)
     if form.is_valid():
-        sort = form.cleaned_data["sort"] or DEFAULT_SORT
-        queryset = CheckRequest.objects.filter(organization=user.organization)
-        queryset = filter_check_requests(queryset, form.cleaned_data)
-        queryset = sort_check_requests(queryset, sort).prefetch_related("results")
-        page = Paginator(queryset, PAGE_SIZE).get_page(request.GET.get("page"))
+        queryset = filter_check_requests(organization_requests, form.cleaned_data)
+        queryset, sort = sort_check_requests(queryset, form.cleaned_data["sort"])
+        page = Paginator(queryset.prefetch_related("results"), PAGE_SIZE).get_page(request.GET.get("page"))
 
     columns = [
         ("received", _("Received (UTC)")),
@@ -156,4 +155,8 @@ def check_list(request):
         }
         for key, label in columns
     ]
-    return render(request, "checks/check_list.html", {"form": form, "page": page, "headers": headers})
+    context = {"form": form, "page": page, "headers": headers}
+    if page is not None and not page.paginator.count:
+        # Tells "nothing checked yet" apart from "no match"; only asked when the filtered list is empty.
+        context["has_any_request"] = organization_requests.exists()
+    return render(request, "checks/check_list.html", context)
