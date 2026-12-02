@@ -75,6 +75,21 @@ class CheckListFilterForm(forms.Form):
         return cleaned
 
 
+def visible_check_requests(user):
+    """The stored requests `user` may see, or None if they may see none (SRS Appendix A, REQ-FUNC-013).
+
+    Review Users and Org Admins: every request of their organization. Request Users without either role: only the
+    requests they made themselves (REQ-FUNC-055). Everyone else, including the Super Admin (REQ-FUNC-063): None.
+    The list, the report, the detail page and the API all start from here, so they apply the same rule.
+    """
+    if not user.can_view_check_requests:
+        return None
+    requests = CheckRequest.objects.filter(organization=user.organization)
+    if user.can_view_organization_requests:
+        return requests
+    return requests.filter(requested_by=user)
+
+
 def start_of_day_utc(day):
     return datetime.combine(day, time.min, tzinfo=UTC)
 
@@ -125,16 +140,18 @@ def sort_check_requests(queryset, sort):
 
 @login_required
 def check_list(request):
-    """GET /checks/: the organization's check requests with filters, sorting and paging (REQ-FUNC-052)."""
+    """GET /checks/: check requests with filters, sorting and paging (REQ-FUNC-052).
+
+    Review Users and Org Admins see the whole organization's; Request Users their own (REQ-FUNC-055).
+    """
     user = request.user
-    # Review Users and Org Admins only (SRS Appendix A); the same rule shows the menu link.
-    if not user.can_view_organization_requests:
-        return HttpResponseForbidden(_("Only Review Users and Org Admins can see the organization's checks."))
+    organization_requests = visible_check_requests(user)
+    if organization_requests is None:
+        return HttpResponseForbidden(_("You need the Request User, Review User or Org Admin role to see checks."))
 
     form = CheckListFilterForm(request.GET)
     page = None
     sort = DEFAULT_SORT
-    organization_requests = CheckRequest.objects.filter(organization=user.organization)
     if form.is_valid():
         queryset = filter_check_requests(organization_requests, form.cleaned_data)
         queryset, sort = sort_check_requests(queryset, form.cleaned_data["sort"])
@@ -155,7 +172,7 @@ def check_list(request):
         }
         for key, label in columns
     ]
-    context = {"form": form, "page": page, "headers": headers}
+    context = {"form": form, "page": page, "headers": headers, "own_only": not user.can_view_organization_requests}
     if page is not None and not page.paginator.count:
         # Tells "nothing checked yet" apart from "no match"; only asked when the filtered list is empty.
         context["has_any_request"] = organization_requests.exists()

@@ -38,6 +38,7 @@ UNKNOWN keeps its reason and is never shown as a pass or a fail (SRS 3.2.4).
   </p>
   <dl>
     <dt>{% translate "Organization" %}</dt><dd>{{ report.organization }}</dd>
+    <dt>{% translate "Covers" %}</dt><dd>{% if report.scope == "own" %}{% translate "only the checks you started yourself" %}{% else %}{% translate "all checks of the organization" %}{% endif %}</dd>
     <dt>{% translate "Generated (UTC)" %}</dt><dd>{{ report.generatedAt }}</dd>
     <dt>{% translate "Filters" %}</dt>
     <dd>{% for name, value in report.filters.items %}{{ name }} = {{ value }}{% if not forloop.last %}; {% endif %}{% empty %}{% translate "none – all checks" %}{% endfor %}</dd>

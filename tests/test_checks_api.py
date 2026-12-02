@@ -643,9 +643,10 @@ def test_req_func_051_api_has_no_update_path(api, vies, method):
     response = getattr(api, method)(URL, {"companyName": "Changed"}, content_type="application/json")
     assert response.status_code == 405
     assert response["Allow"] == "GET, POST"
-    # There is no route for a single stored request yet, so nothing can address it either.
+    # The single stored request can only be read (GET /api/v1/checks/{id}, SCRUM-92).
     response = getattr(api, method)(f"{URL}/{request_id}", {"companyName": "Changed"}, content_type="application/json")
-    assert response.status_code == 404
+    assert response.status_code == 405
+    assert response["Allow"] == "GET"
     assert CheckRequest.objects.get().company_name == "Muster Bau GmbH"
 
 

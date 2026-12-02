@@ -109,11 +109,12 @@ def test_org_admin_sees_the_list(client, organization, requester):
     assert listed_ids(response) == [str(check_request.id)]
 
 
-def test_request_user_without_review_role_is_refused(client, requester):
-    """REQ-FUNC-012: only Review Users and Org Admins see all of the organization's requests (Appendix A)."""
-    make_request(requester.organization, requester)
+def test_user_without_any_role_is_refused(client, organization, requester):
+    """REQ-FUNC-012: a member of the organization without a role sees no checks (Appendix A)."""
+    make_request(organization, requester)
+    no_role = make_user("norole@example.com", organization)
 
-    response = get_list(client, requester)
+    response = get_list(client, no_role)
 
     assert response.status_code == 403
 
@@ -149,13 +150,14 @@ def test_requests_of_another_organization_are_never_listed(client, reviewer):
     assert "Other Partner" not in response.content.decode()
 
 
-def test_navigation_links_to_the_list_for_review_users_only(client, reviewer, requester):
-    """REQ-FUNC-052: Review Users find the list in the navigation; plain Request Users don't see the link."""
+def test_navigation_links_to_the_list_for_every_role_that_sees_checks(client, organization, reviewer, requester):
+    """REQ-INT-006, REQ-FUNC-055: Review Users and Request Users find the list in the menu; without a role, no link."""
     link = f'href="{URL}"'  # exact, because "New check" links to /checks/new
-    client.force_login(reviewer)
-    assert link in client.get(reverse("home")).content.decode()
+    for user in (reviewer, requester):
+        client.force_login(user)
+        assert link in client.get(reverse("home")).content.decode()
 
-    client.force_login(requester)
+    client.force_login(make_user("norole@example.com", organization))
     assert link not in client.get(reverse("home")).content.decode()
 
 

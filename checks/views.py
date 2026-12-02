@@ -18,6 +18,7 @@ from django.views.decorators.csrf import csrf_exempt
 from accounts.rate_limit import count_check
 
 from .forms import parse_check_input
+from .listing import visible_check_requests
 from .models import CheckRequest, CheckRequestResult
 from .results import all_checks_passed, utc_now
 from .runner import run_checks
@@ -184,22 +185,14 @@ def check_detail(request, request_id):
     """GET /checks/<id>/: one stored request with every stored field and who made it (REQ-FUNC-054, UC-06).
 
     Review Users and Org Admins see every request of their organization; a Request User sees their own
-    requests (SRS Appendix A), which is where the web form sends them after a check. A request of another
-    organization, or another user's request for a plain Request User, answers 404 (REQ-FUNC-013).
+    requests (SRS Appendix A, REQ-FUNC-055), which is where the web form sends them after a check. A request of
+    another organization, or another user's request for a plain Request User, answers 404 (REQ-FUNC-013).
     """
     user = request.user
-    if not user.organization_id:
-        # The Super Admin has no organization and never sees request content (REQ-FUNC-063).
-        return HttpResponseForbidden(_("Only members of an organization can see its checks."))
-    requests = CheckRequest.objects.filter(organization=user.organization)
-    if not user.can_view_organization_requests:
-        requests = requests.filter(requested_by=user)
-    check_request = (
-        requests.select_related("organization", "requested_by")
-        .prefetch_related("results")
-        .filter(pk=request_id)
-        .first()
-    )
+    check_request = find_visible_request(user, request_id)
+    if check_request is False:
+        # E.g. the Super Admin, who has no organization and never sees request content (REQ-FUNC-063).
+        return HttpResponseForbidden(_("You need the Request User, Review User or Org Admin role to see checks."))
     if check_request is None:
         raise Http404
     body = check_request.to_json()
@@ -211,8 +204,60 @@ def check_detail(request, request_id):
         # Who made it (REQ-FUNC-054): the stored name is in the body; the email only while the user exists.
         requester_email=requester.email if requester else None,
         requester_deleted=requester is None,
-        back_to_list=user.can_view_organization_requests,
+        back_to_list=user.can_view_check_requests,
     )
+
+
+def find_visible_request(user, request_id):
+    """The stored request with this ID if `user` may see it; None if not (or it doesn't exist); False if the user
+    may see no requests at all. Same rule as the list (checks.listing.visible_check_requests)."""
+    requests = visible_check_requests(user)
+    if requests is None:
+        return False
+    return (
+        requests.select_related("organization", "requested_by")
+        .prefetch_related("results")
+        .filter(pk=request_id)
+        .first()
+    )
+
+
+# GET changes nothing, so no CSRF check is needed; other methods are refused before anything else.
+@csrf_exempt
+def api_check_detail(request, request_id):
+    """GET /api/v1/checks/{id}: one stored request in the shape of the POST response (SRS 3.3, REQ-FUNC-055).
+
+    Review Users and Org Admins get any request of their organization, Request Users their own; anything else
+    answers 404, also for another organization's request (REQ-FUNC-013). JSON by default, the printable page for
+    Accept: text/html (REQ-FUNC-046).
+    """
+    try:
+        if request.method != "GET":
+            # Deleting a request (REQ-FUNC-060) is a later ticket; stored results are never changed (REQ-FUNC-051).
+            response = api_error(405, "METHOD_NOT_ALLOWED", _("Use GET to read a stored check."))
+            response["Allow"] = "GET"
+            return response
+        user = request.user
+        if not user.is_authenticated:
+            return api_error(401, "NOT_AUTHENTICATED", _("Log in to use the API."))
+        check_request = find_visible_request(user, request_id)
+        if check_request is False:
+            return api_error(
+                403, "PERMISSION_DENIED", _("You need the Request User, Review User or Org Admin role to see checks.")
+            )
+        if check_request is None:
+            return api_error(404, "NOT_FOUND", _("No check with this ID."))
+        body = check_request.to_json()
+        body["disclaimer"] = str(DISCLAIMER)  # REQ-FUNC-048
+        if request.get_preferred_type(["application/json", "text/html"]) == "text/html":
+            response = render_result_page(request, body)
+        else:
+            response = JsonResponse(body)
+        patch_vary_headers(response, ["Accept"])
+        return response
+    except Exception:
+        logger.exception("Reading a stored check failed")
+        return api_error(500, "INTERNAL_ERROR", _("Something went wrong on our side. Please try again later."))
 
 
 def store_check_request(user, partner, reference, checks, received_at, channel, token=None):

@@ -22,7 +22,7 @@
     <nav>
       {% if user.is_authenticated %}
         {% if user.is_request_user and user.organization_id %}<a href="{% url 'check_form' %}">New check</a>{% endif %}
-        {% if user.can_view_organization_requests %}<a href="{% url 'check_list' %}">Checks</a>{% endif %}
+        {% if user.can_view_check_requests %}<a href="{% url 'check_list' %}">Checks</a>{% endif %}
         {% if user.organization_id %}<a href="{% url 'api_tokens' %}">API tokens</a>{% endif %}
         {# REQ-INT-006: link only the pages the user's roles allow (same checks as the views). #}
         {% if user.is_org_admin and user.organization_id %}<a href="{% url 'team_members' %}">Team</a>{% endif %}

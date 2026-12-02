@@ -160,10 +160,10 @@ def test_check_list_links_to_the_report_with_its_filters(client, reviewer, reque
     assert f'href="{REPORT_URL}?company_name=muster&amp;format=json"' in page
 
 
-def test_request_user_without_review_role_gets_no_web_report(client, requester):
-    """REQ-FUNC-012: only Review Users and Org Admins get the organization's report (SRS Appendix A)."""
-    make_request(requester.organization, requester)
-    client.force_login(requester)
+def test_user_without_any_role_gets_no_web_report(client, organization, requester):
+    """REQ-FUNC-012: a member without a role gets no report (SRS Appendix A)."""
+    make_request(organization, requester)
+    client.force_login(make_user("norole@example.com", organization))
 
     assert client.get(REPORT_URL).status_code == 403
     assert client.get(REPORT_URL, {"format": "json"}).status_code == 403
@@ -311,10 +311,10 @@ def test_api_without_login_answers_401(client, db):
     assert response.json()["error"]["code"] == "NOT_AUTHENTICATED"
 
 
-def test_api_refuses_request_users_and_the_super_admin(client, requester):
-    """REQ-FUNC-012, REQ-FUNC-063: only Review Users and Org Admins of an organization get the report."""
-    make_request(requester.organization, requester)
-    client.force_login(requester)
+def test_api_refuses_users_without_a_role_and_the_super_admin(client, organization, requester):
+    """REQ-FUNC-012, REQ-FUNC-063: members without a role and the Super Admin get no report."""
+    make_request(organization, requester)
+    client.force_login(make_user("norole@example.com", organization))
     assert client.get(API_URL).json()["error"]["code"] == "PERMISSION_DENIED"
 
     client.force_login(User.objects.create_superuser(email="super@example.com", password="StrongPassword123!"))
