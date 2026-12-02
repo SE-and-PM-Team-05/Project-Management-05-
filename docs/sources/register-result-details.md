@@ -60,11 +60,11 @@ Each license (only active licenses are listed):
 
 | Key | Type | Example |
 |---|---|---|
-| `gisaNumber` | string | `"12345678"` |
-| `licenseCode` | string, GISA's trade key (`GewerbeSchluessel`), the code a caller passes in `requiredLicenseCodes` | `"BAUMEISTER"` |
-| `name` | string, the license wording from GISA | `"Baumeister"` |
+| `gisaNumber` | string | `"10323908"` |
+| `licenseCode` | string, GISA's trade key (`GewerbeSchluessel`), the code a caller passes in `requiredLicenseCodes` | `"503"` |
+| `name` | string, the license wording from GISA | `"Brunnenmeister gemäß § 100 GewO 1994 idgF"` |
 | `responsiblePerson` | string | `"Maria Muster"` |
-| `activeSince` | date | `"2019-05-02"` |
+| `activeSince` | date | `"1991-05-14"` |
 | `companyRegisterNumber` | string, the holder's FN; only when `matchedBy` is `"name"` | `"123456a"` |
 | `registeredName` | string, the holder's name in GISA; only when `matchedBy` is `"name"` | `"Muster Bau GmbH"` |
 
@@ -91,8 +91,8 @@ can't be left out (`docs/sources/gisa.md`).
 
 | Key | Type | When | Example |
 |---|---|---|---|
-| `requiredLicenseCodes` | list of strings, as the caller sent them | TRUE and FALSE | `["BAUMEISTER", "ZIMMERMEISTER"]` |
-| `missingLicenseCodes` | list of strings | TRUE (`[]`) and FALSE | `["ZIMMERMEISTER"]` |
+| `requiredLicenseCodes` | list of strings, as the caller sent them | TRUE and FALSE | `["503", "4901"]` |
+| `missingLicenseCodes` | list of strings | TRUE (`[]`) and FALSE | `["4901"]` |
 
 - TRUE: `missingLicenseCodes` is `[]`. FALSE: it names the missing codes. Without `requiredLicenseCodes` in
   the request the check is NOT_APPLICABLE.
@@ -123,15 +123,15 @@ use this as test data for the result page before the adapters exist.
     "details": {
       "matchedBy": "companyRegisterNumber",
       "licenses": [
-        { "gisaNumber": "12345678", "licenseCode": "BAUMEISTER", "name": "Baumeister",
-          "responsiblePerson": "Maria Muster", "activeSince": "2019-05-02" }
+        { "gisaNumber": "10323908", "licenseCode": "503", "name": "Brunnenmeister gemäß § 100 GewO 1994 idgF",
+          "responsiblePerson": "Maria Muster", "activeSince": "1991-05-14" }
       ]
     }
   },
   {
     "check": "hasRequiredLicenses", "result": "FALSE", "source": "GISA",
     "dataTimestamp": "2026-11-19T09:42:13Z",
-    "details": { "requiredLicenseCodes": ["BAUMEISTER", "ZIMMERMEISTER"], "missingLicenseCodes": ["ZIMMERMEISTER"] }
+    "details": { "requiredLicenseCodes": ["503", "4901"], "missingLicenseCodes": ["4901"] }
   }
 ]
 ```
@@ -140,9 +140,9 @@ use this as test data for the result page before the adapters exist.
 
 - The Firmenbuch keys are confirmed with live answers (SCRUM-80, 02.12.2026); the register field each key
   comes from is listed in `docs/sources/firmenbuch.md`.
-- The example values (license codes such as `"BAUMEISTER"`, GISA number format) are made up: a real
-  `licenseCode` is GISA's numeric trade key. Antonia and Maryam replace them with real
-  ones after the first live lookup (SCRUM-80, SCRUM-84) and note the register field each key comes from.
+- The GISA keys are confirmed with live answers (SCRUM-84, 02.12.2026); the register field each key comes from
+  is listed in `docs/sources/gisa.md`. The GISA number, license code, wording and date in the example are real
+  (a PORR Bau GmbH license); `responsiblePerson` stays made up, so no real person's name is kept here.
 - Decided (team, SCRUM-44, SRS v2.15): when no FN is given, GISA runs after the Firmenbuch and searches by the FN
   the Firmenbuch found, as the BMF check does; `matchedBy` is then `"companyRegisterNumber"`. This is built in the
   runner change SCRUM-96. Until then GISA searches by the given FN, else by name. The example above shows the
