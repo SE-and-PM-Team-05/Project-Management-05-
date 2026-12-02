@@ -1,4 +1,5 @@
-"""SCRUM-81: GISA adapter, active licenses with the responsible person (REQ-FUNC-036). GISA is always mocked.
+"""SCRUM-81, SCRUM-82: GISA adapter, active licenses with the responsible person (REQ-FUNC-036) and the
+requested licenses (REQ-FUNC-037). GISA is always mocked.
 
 The fixtures follow the service's XSDs (GisaPublicV2.svc?SingleWSDL). No real response has been recorded yet
 (SCRUM-84); the values are made up.
@@ -129,10 +130,23 @@ BY_FN = Partner(vat_number="ATU12345678", company_register_number="123456a")
 BY_VIES_NAME = Partner(vat_number="ATU12345678", vies_name="MUSTER BAU GMBH")
 
 
-def run(partner, *responses):
+def run_both(partner, *responses):
+    """Both GISA results (inBusinessLicenseRegister, hasRequiredLicenses) and the mocked post."""
     with mock.patch("checks.sources.http.requests.post", side_effect=list(responses)) as post:
-        [result] = GisaAdapter().run(partner, time.monotonic() + 8)
-    return result, post
+        register, required = GisaAdapter().run(partner, time.monotonic() + 8)
+    assert (register.check, required.check) == ("inBusinessLicenseRegister", "hasRequiredLicenses")
+    return register, required, post
+
+
+def run(partner, *responses):
+    """The inBusinessLicenseRegister result and the mocked post."""
+    register, _, post = run_both(partner, *responses)
+    return register, post
+
+
+def required(partner, *responses):
+    """The hasRequiredLicenses result."""
+    return run_both(partner, *responses)[1]
 
 
 def sent(post, call=0):
@@ -329,8 +343,8 @@ def test_req_func_036_no_fn_and_no_name_is_unknown_without_a_call():
 def test_req_func_038_non_austrian_partner_is_not_applicable():
     """REQ-FUNC-038: GISA is Austrian, so a foreign partner without an FN gets NOT_APPLICABLE."""
     with mock.patch("checks.sources.http.requests.post") as post:
-        [result] = run_checks(Partner(vat_number="DE123456789", company_name="Muster GmbH"), [GisaAdapter()])
-    assert result.result == NOT_APPLICABLE
+        results = run_checks(Partner(vat_number="DE123456789", company_name="Muster GmbH"), [GisaAdapter()])
+    assert [r.result for r in results] == [NOT_APPLICABLE, NOT_APPLICABLE]
     assert post.call_count == 0
 
 
@@ -407,4 +421,88 @@ def test_req_int_013_timeout_on_a_later_license_is_source_unavailable():
 
 def test_req_maint_003_adapter_fits_the_registry():
     """REQ-MAINT-003: the GISA adapter passes the registry checks next to the others."""
-    assert validate([GisaAdapter()])[0].checks == ("inBusinessLicenseRegister",)
+    assert validate([GisaAdapter()])[0].checks == ("inBusinessLicenseRegister", "hasRequiredLicenses")
+
+
+# --- hasRequiredLicenses (REQ-FUNC-037, SCRUM-82) ---
+
+TWO_LICENSES = [HIT, ("22222222", "123456a", "Muster Bau GmbH", "5678", "Zimmermeister")]
+
+
+def with_codes(partner, *codes):
+    return Partner(**{**partner.__dict__, "required_license_codes": codes})
+
+
+def test_req_func_037_all_requested_licenses_active_is_true():
+    """REQ-FUNC-037: every requested code is active → TRUE, `missingLicenseCodes` empty."""
+    result = required(with_codes(BY_FN, "1234", "5678"), search(*TWO_LICENSES), details(), details("22222222", "5678"))
+    assert result.result == TRUE
+    assert result.source == "GISA"
+    assert result.details == {"requiredLicenseCodes": ["1234", "5678"], "missingLicenseCodes": []}
+    assert result.data_timestamp is not None
+
+
+def test_req_func_037_one_missing_license_is_false_naming_it():
+    """REQ-FUNC-037: one requested code not active → FALSE naming it."""
+    result = required(with_codes(BY_FN, "1234", "9999"), search(HIT), details())
+    assert result.result == FALSE
+    assert result.details == {"requiredLicenseCodes": ["1234", "9999"], "missingLicenseCodes": ["9999"]}
+
+
+def test_req_func_037_codes_compare_ignoring_case_and_spaces_but_are_repeated_as_sent():
+    """REQ-FUNC-037: codes match ignoring case and surrounding spaces; both lists repeat them as sent."""
+    result = required(
+        with_codes(BY_FN, " ab12 ", "XY9"),
+        search(("12345678", "123456a", "Muster Bau GmbH", "AB12", "B")),
+        details(code="AB12"),
+    )
+    assert result.result == FALSE
+    assert result.details == {"requiredLicenseCodes": [" ab12 ", "XY9"], "missingLicenseCodes": ["XY9"]}
+
+
+def test_req_func_037_ended_or_dormant_license_counts_as_missing():
+    """REQ-FUNC-037: a requested license that ended or is dormant is not active, so it is missing."""
+    result = required(with_codes(BY_FN, "1234"), search(HIT), details(dormant=True))
+    assert result.result == FALSE
+    assert result.details["missingLicenseCodes"] == ["1234"]
+
+
+def test_req_func_037_not_in_gisa_is_false_with_all_codes_missing():
+    """REQ-FUNC-037: an FN GISA has no licenses for → FALSE, every requested code missing."""
+    result = required(with_codes(BY_FN, "1234", "5678"), search())
+    assert result.result == FALSE
+    assert result.details["missingLicenseCodes"] == ["1234", "5678"]
+
+
+def test_req_func_037_without_codes_is_not_applicable():
+    """REQ-FUNC-037: no requiredLicenseCodes → NOT_APPLICABLE, with no details."""
+    result = required(BY_FN, search(HIT), details())
+    assert result.result == NOT_APPLICABLE
+    assert result.details == {}
+
+
+def test_req_func_037_without_codes_is_not_applicable_even_when_gisa_is_down():
+    """REQ-FUNC-037: without requested codes the check doesn't depend on GISA, so it stays NOT_APPLICABLE."""
+    result = required(BY_FN, requests.Timeout(), requests.Timeout())
+    assert result.result == NOT_APPLICABLE
+
+
+def test_req_func_037_gisa_unavailable_is_unknown_too():
+    """REQ-FUNC-037, REQ-INT-013: GISA unavailable → hasRequiredLicenses is UNKNOWN / SOURCE_UNAVAILABLE too."""
+    register, result, _ = run_both(with_codes(BY_FN, "1234"), requests.Timeout(), requests.Timeout())
+    assert (register.result, register.reason) == (UNKNOWN, SOURCE_UNAVAILABLE)
+    assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "TIMEOUT"})
+
+
+def test_req_func_037_name_match_is_never_false():
+    """REQ-FUNC-037: a name match is UNKNOWN / AMBIGUOUS_MATCH, so a license it doesn't show isn't called missing."""
+    result = required(with_codes(BY_VIES_NAME, "9999"), search(HIT), details())
+    assert (result.result, result.reason) == (UNKNOWN, AMBIGUOUS_MATCH)
+    assert result.details == {}
+
+
+def test_req_func_037_more_licenses_than_can_be_read_is_unknown_not_false():
+    """REQ-FUNC-037, REQ-INT-013: above MAX_DETAILS the list may be incomplete or dormant → UNKNOWN, not FALSE."""
+    hits = [(str(10000000 + i), "123456a", "Muster Bau GmbH", "1234", "Baumeister") for i in range(MAX_DETAILS + 1)]
+    result = required(with_codes(BY_FN, "9999"), search(*hits))
+    assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
