@@ -62,8 +62,9 @@ def _create_check(request):
     """
     received_at = utc_now()
     if request.method != "POST":
-        response = api_error(405, "METHOD_NOT_ALLOWED", _("Use POST to start a check."))
-        response["Allow"] = "POST"
+        # GET is the report (checks.report.checks_collection); nothing else exists on this URL.
+        response = api_error(405, "METHOD_NOT_ALLOWED", _("Use POST to start a check or GET to list checks."))
+        response["Allow"] = "GET, POST"
         return response
     user = request.user
     if not user.is_authenticated:

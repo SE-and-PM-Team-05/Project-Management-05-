@@ -14,7 +14,7 @@ The Django skeleton and CI are in place (**SCRUM-17**). The app is deployed to *
 
 Organizations can register (**SCRUM-21**). The organization's own VAT number is checked with VIES at registration (**SCRUM-52**, REQ-FUNC-004): a number VIES reports invalid is rejected, and if VIES can't be reached the organization is registered anyway and marked "VAT unverified", which the Super Admin can filter for under `/admin/` → Organizations. And `POST /api/v1/checks` checks a partner by its VAT number, optionally with its company name (**SCRUM-24**, **SCRUM-93**, see [API](#api)). Users create, list and revoke API tokens on the **API tokens** page (`/tokens/`) or through `/api/v1/tokens` (**SCRUM-72**), and every API call can authenticate with one as a Bearer token (**SCRUM-71**), with at most 30 checks per minute per user across all tokens and the web form (**SCRUM-94**).
 
-Review Users and Org Admins see their organization's stored checks on the **Checks** page (`/checks/`), filtered by date range (UTC days, both inclusive), VAT number, company name (the typed one or the name VIES registered, so checks started with only a VAT number are found too), requesting user and result (any check, or one chosen check), sorted by clicking a column header and paged 50 at a time (**SCRUM-89**, REQ-FUNC-052). The request ID opens the detail page (`/checks/<id>/`) with every stored field and who made the request (**SCRUM-90**, REQ-FUNC-054); Request Users can open their own requests there.
+Review Users and Org Admins see their organization's stored checks on the **Checks** page (`/checks/`), filtered by date range (UTC days, both inclusive), VAT number, company name (the typed one or the name VIES registered, so checks started with only a VAT number are found too), requesting user and result (any check, or one chosen check), sorted by clicking a column header and paged 50 at a time (**SCRUM-89**, REQ-FUNC-052). The request ID opens the detail page (`/checks/<id>/`) with every stored field and who made the request (**SCRUM-90**, REQ-FUNC-054); Request Users can open their own requests there. The filtered list can be exported as one report, as a printable page or JSON, also through `GET /api/v1/checks` (**SCRUM-91**, REQ-FUNC-053, see [API](#api)).
 
 ## Run it locally
 
@@ -374,6 +374,28 @@ fetch("/api/v1/checks", {
 ```
 
 This calls the real VIES service. The tests never do; they mock VIES. How VIES is used is documented in [docs/sources/vies.md](docs/sources/vies.md).
+
+### `GET /api/v1/checks` – all stored checks as one report
+
+Returns every stored check request of your organization that matches the filters, in one call and without paging (REQ-FUNC-053, SCRUM-91). Only users with the Review User or Org Admin role may call it (403 `PERMISSION_DENIED` otherwise). It never contains another organization's checks.
+
+| Parameter | Meaning |
+|---|---|
+| `from`, `to` | Date range of `receivedAt` as `YYYY-MM-DD`, UTC days, both inclusive |
+| `vatNumber` | Part of the VAT number; normalized like the check input (`atu 123` → `ATU123`) |
+| `companyName` | Part of the typed company name or of a name a source registered (`details.registeredName`), case-insensitive |
+| `requestedBy` | Part of the requesting user's name or email address |
+| `check`, `result` | Requests where at least one check has this result (`TRUE`, `FALSE`, `UNKNOWN`, `NOT_APPLICABLE`); with `check`, only that check counts |
+| `sort` | `received`, `vat`, `name` or `user`, with a leading `-` for descending; default `-received` (newest first) |
+
+An unknown parameter or an invalid value gets **400 `INVALID_INPUT`** with the field errors under the parameter names. The answer holds `generatedAt`, `organization`, the `filters` that were applied (normalized), `sort`, `count`, the `requests` (each in the shape of the `POST` response, with the `allChecksPassed` stored at the time) and the `disclaimer`. With `Accept: text/html` the same report comes as a printable page.
+
+```bash
+curl "https://<your-service>.onrender.com/api/v1/checks?from=2026-11-01&to=2026-11-30&result=UNKNOWN" \
+  -H "Authorization: Bearer $BPC_TOKEN"
+```
+
+In the browser, the **Checks** page links its current filters to the same report as a printable page and as a JSON download (`/checks/report`, `?format=json`). 1,000 stored requests load within 2 s (REQ-PERF-003, `tests/test_check_report.py`).
 
 ### `/api/v1/tokens` – manage API tokens
 

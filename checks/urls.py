@@ -1,7 +1,8 @@
 from django.urls import path
 
-from . import views
+from . import report
 
 urlpatterns = [
-    path("checks", views.create_check, name="api_create_check"),
+    # GET lists the stored requests as one report (SCRUM-91), POST starts a check.
+    path("checks", report.checks_collection, name="api_create_check"),
 ]

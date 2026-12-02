@@ -316,10 +316,11 @@ def test_sec_session_post_without_csrf_token_is_rejected(request_user, vies):
     vies.assert_not_called()
 
 
-def test_req_int_012_get_returns_405_json(api):
-    """Verifies REQ-INT-012."""
-    response = api.get(URL)
+def test_req_int_012_other_methods_return_405_json(api):
+    """Verifies REQ-INT-012: only GET (the report, SCRUM-91) and POST exist on /api/v1/checks."""
+    response = api.put(URL, {}, content_type="application/json")
     assert response.status_code == 405
+    assert response["Allow"] == "GET, POST"
     assert response.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
 
 
@@ -641,7 +642,7 @@ def test_req_func_051_api_has_no_update_path(api, vies, method):
     request_id = post(api, VALID_INPUT).json()["requestId"]
     response = getattr(api, method)(URL, {"companyName": "Changed"}, content_type="application/json")
     assert response.status_code == 405
-    assert response["Allow"] == "POST"
+    assert response["Allow"] == "GET, POST"
     # There is no route for a single stored request yet, so nothing can address it either.
     response = getattr(api, method)(f"{URL}/{request_id}", {"companyName": "Changed"}, content_type="application/json")
     assert response.status_code == 404
