@@ -25,9 +25,9 @@ Request and response format follow the service's WSDL and XSDs (GisaPublicV2.svc
 read by local names, so namespace prefixes don't matter. The details keys are agreed in
 docs/sources/register-result-details.md.
 
-Not yet confirmed with a live answer (SCRUM-84): the namespace of the fields inside `input` (now: none, as
-the XSD that defines them has no target namespace), how GISA writes an FN in a search and in its answer, and
-how it answers a search without hits (now: Returncode OK and no Gewerbe; an ERROR counts as unavailable).
+Confirmed with live answers on 02.12.2026 (SCRUM-84, docs/sources/gisa.md): the fields inside `input` are sent
+without a namespace; GISA finds an FN with or without leading zeros but writes it as "034160k"; an answer
+without problems has no Returncode at all, and a search without hits is an empty GewerbeListe.
 """
 
 import logging
@@ -50,13 +50,14 @@ GISA_URL = "https://www.gisa.gv.at/gisa-svc-public/GisaPublicV2.svc/soap"
 SOAP_NS = "http://schemas.xmlsoap.org/soap/envelope/"
 # Namespace of the operation elements and their `input` (xsd0).
 SERVICE_NS = "http://gisa.wien.gv.at/public_svc/V2"
-# Namespace of the fields inside `input` (xsd3 has no target namespace). Confirm with the first live call.
+# Namespace of the fields inside `input` (xsd3 has no target namespace); none, confirmed live (SCRUM-84).
 INPUT_NS = ""
 ACTION = SERVICE_NS + "/IGisaPublic/"
 # Each license found is read with its own GetGewerbeV2 call, one after another. With more licenses than this,
 # none is read, so the check stays within its 8 s budget (REQ-INT-013): they are listed from the search answer
 # alone (no responsible person or start date, dormant ones not left out) and the result is UNKNOWN, never a
-# TRUE from a partial list. Same as MAX_EXTRACTS in firmenbuch.py.
+# TRUE from a partial list. Same as MAX_EXTRACTS in firmenbuch.py. Live (SCRUM-84) a search took up to 0.9 s and
+# a GetGewerbeV2 call up to 0.83 s, so 5 calls fit within the budget and more would not leave room for a retry.
 MAX_DETAILS = 5
 # GISA is Austrian, so "today" for an end date is today in Vienna.
 VIENNA = ZoneInfo("Europe/Vienna")
@@ -161,9 +162,12 @@ def _call(operation, soap_xml, deadline):
     result = _child(answer, f"{operation}Result") if answer is not None else None
     if answer is None or _local(answer.tag) != f"{operation}Response" or result is None:
         raise SourceUnavailable("INVALID_RESPONSE")
-    if _text(result, "Returncode") != "OK":
-        codes = [_text(m, "Code") for m in _children(_child(result, "MeldungListe"), "Meldung")]
-        logger.warning("GISA %s answered %s: codes %s", operation, _text(result, "Returncode"), codes)
+    # A real answer without problems has no Returncode at all (live answer, SCRUM-84); one that is there and
+    # isn't OK, or a key error message, means GISA couldn't answer.
+    returncode = _text(result, "Returncode")
+    codes = [_text(m, "Code") for m in _children(_child(result, "MeldungListe"), "Meldung")]
+    if returncode not in ("", "OK") or INVALID_KEY_CODE in codes:
+        logger.warning("GISA %s answered %s: codes %s", operation, returncode or "without Returncode", codes)
         raise SourceUnavailable("INVALID_API_KEY" if INVALID_KEY_CODE in codes else "GISA_ERROR")
     return result, queried_at
 
@@ -184,6 +188,15 @@ def parse_search(result):
             }
         )
     return [hit for hit in hits if hit["gisaNumber"]]
+
+
+def same_fn(a, b):
+    """Whether two FNs are the same: GISA writes "034160k", the input may be "34160k" (live answers, SCRUM-84).
+
+    Leading zeros don't count, as in the Firmenbuch adapter (register_fn); SCRUM-99 makes all sources compare
+    FNs the same way.
+    """
+    return normalize_fn(a).lstrip("0") == normalize_fn(b).lstrip("0")
 
 
 def _date(value):
@@ -317,10 +330,10 @@ class GisaAdapter(SourceAdapter):
             # Not in GISA at all: FALSE, `licenses` empty and no `matchedBy` (register-result-details.md).
             return self.result(CHECK, FALSE, queried_at, details={"licenses": []})
         # Keep only licenses of this FN, in case GISA's search is not exact.
-        hits = [h for h in found if h["companyRegisterNumber"] in ("", fn)]
+        hits = [h for h in found if not h["companyRegisterNumber"] or same_fn(h["companyRegisterNumber"], fn)]
         if not hits:
-            # GISA found licenses, but none under this FN as written here (e.g. "0123456a" or with a court
-            # suffix). The format is still open (SCRUM-84), so this is never FALSE.
+            # GISA found licenses, but none under this FN (e.g. one with a court suffix or a typo in its answer),
+            # so this is never FALSE.
             return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at)
         if len(hits) > MAX_DETAILS:
             # Too many to read within the budget, and a partial list could make hasRequiredLicenses wrong: the
