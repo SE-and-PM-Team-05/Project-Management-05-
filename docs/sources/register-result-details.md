@@ -137,9 +137,10 @@ use this as test data for the result page before the adapters exist.
 
 ## Open points
 
-- The example values (license codes, GISA number format) are made up. Antonia and Maryam replace them with real
+- The example values (license codes such as `"BAUMEISTER"`, GISA number format) are made up: a real
+  `licenseCode` is GISA's numeric trade key. Antonia and Maryam replace them with real
   ones after the first live lookup (SCRUM-80, SCRUM-84) and note the register field each key comes from.
-- To decide (team, SCRUM-96): in a VAT-only check there is no FN, so GISA is searched by name and gives
-  UNKNOWN / AMBIGUOUS_MATCH at best. If GISA runs after the Firmenbuch and searches by the FN the Firmenbuch
-  found (as the BMF check does), it can give TRUE or FALSE; `matchedBy` stays `"companyRegisterNumber"`. The
-  example above assumes that.
+- Decided (team, SCRUM-44, SRS v2.15): when no FN is given, GISA runs after the Firmenbuch and searches by the FN
+  the Firmenbuch found, as the BMF check does; `matchedBy` is then `"companyRegisterNumber"`. This is built in the
+  runner change SCRUM-96. Until then GISA searches by the given FN, else by name. The example above shows the
+  result after SCRUM-96.
