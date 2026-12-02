@@ -3,7 +3,7 @@
 The Firmenbuch HVD web service (SOAP) can't be searched by VAT number, only by FN or by company name
 (customer decision 28.11.2026, SRS v2.11):
 
-- FN given: the extract for that FN (AUSZUG_V2_). Active → TRUE; deleted or not found → FALSE.
+- FN given: the extract for that FN (AUSZUG_V2_). Active → TRUE; deleted, not found or not a valid FN → FALSE.
 - No FN: a name search (SUCHEFIRMA) with the name VIES returned, else the given company name, then the
   extract of each match. Several matches are narrowed by the postcode VIES returned. Exactly one active
   match → TRUE; several → UNKNOWN / AMBIGUOUS_MATCH; none or only deleted ones → UNKNOWN / NO_DETAILS_FOUND.
@@ -14,9 +14,10 @@ attributeFormDefault are "qualified", so children and attributes are in the oper
 Responses are read by local names, so a namespace prefix the service chooses doesn't matter.
 The details keys are agreed in docs/sources/register-result-details.md.
 
-Not yet confirmed with a live answer (SCRUM-80): the UMFANG and SUCHBEREICH values and how the service
-answers an FN that doesn't exist (now: a SOAP fault, or any other unexpected answer, counts as
-unavailable).
+Confirmed with live answers on 02.12.2026 (SCRUM-80, docs/sources/firmenbuch.md): UMFANG "Kurzinformation"
+and SUCHBEREICH "1" work; the service accepts an FN with or without leading zeros, but writes it as "088983h"
+in a search and "88983 h" in an extract; an FN that doesn't exist, or whose check letter is wrong, is
+answered with a SOAP fault (HTTP 500) saying so. Any other fault or unexpected answer counts as unavailable.
 `statusText` (e.g. liquidation) isn't filled yet.
 """
 
@@ -28,7 +29,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from ..names import names_match
-from ..results import AMBIGUOUS_MATCH, FALSE, NO_DETAILS_FOUND, TRUE
+from ..results import AMBIGUOUS_MATCH, FALSE, NO_DETAILS_FOUND, TRUE, utc_now
 from .base import SourceAdapter
 from .bmf import is_austrian, normalize_fn
 from .http import SourceUnavailable, post_within_budget
@@ -50,6 +51,13 @@ SEARCH_SCOPE = "1"
 MAX_EXTRACTS = 5
 # The register is Austrian, so the extract's reference day is today in Vienna.
 VIENNA = ZoneInfo("Europe/Vienna")
+# The service's own fault texts (live answers, SCRUM-80) for an FN it doesn't know and for one that can't exist
+# (wrong check letter or too many digits). Both mean "not in the register" for a lookup by FN.
+FN_NOT_FOUND_FAULTS = ("Firmenbuchnummer existiert nicht", "Firmenbuchnummer ist ungültig")
+
+
+class FnNotInRegister(Exception):
+    """The service answered that the FN isn't in the register (see FN_NOT_FOUND_FAULTS)."""
 
 
 def api_key():
@@ -120,6 +128,8 @@ def _call(soap_xml, expected, key, deadline):
     answer = _body_element(response.content)
     if _is_fault(answer):
         reason = _text(_child(answer, "faultstring"))
+        if reason.startswith(FN_NOT_FOUND_FAULTS):
+            raise FnNotInRegister(reason)
         logger.warning("Firmenbuch returned a SOAP fault (HTTP %s): %s", response.status_code, reason)
         raise SourceUnavailable("SOAP_FAULT")
     if response.status_code != 200:
@@ -130,6 +140,11 @@ def _call(soap_xml, expected, key, deadline):
 
 
 # --- Reading responses (by local names, see the module docstring) ---
+
+
+def register_fn(value):
+    """The FN without spaces, "FN" prefix and leading zeros: "088983h" and "88983 h" are both "88983h"."""
+    return normalize_fn(value).lstrip("0")
 
 
 def _local(name):
@@ -186,7 +201,7 @@ def parse_extract(answer, fn):
     company = _child(answer, "FIRMA")
     if company is None:
         return None
-    details = {"companyRegisterNumber": normalize_fn(_attribute(answer, "FNR") or fn)}
+    details = {"companyRegisterNumber": register_fn(_attribute(answer, "FNR") or fn)}
     names = _current(_children(company, "FI_DKZ02"))
     name = " ".join(_text(b) for b in _children(names[0], "BEZEICHNUNG") if _text(b)) if names else ""
     if name:
@@ -212,7 +227,7 @@ def parse_search(answer):
     """The hits of a SUCHEFIRMARESPONSE: companyRegisterNumber, registeredName and legalForm of each."""
     return [
         {
-            "companyRegisterNumber": normalize_fn(_text(_child(result, "FNR"))),
+            "companyRegisterNumber": register_fn(_text(_child(result, "FNR"))),
             "registeredName": " ".join(_text(n) for n in _children(result, "NAME") if _text(n)),
             "legalForm": _code_text(_child(result, "RECHTSFORM")),
         }
@@ -248,14 +263,18 @@ class FirmenbuchAdapter(SourceAdapter):
             return self.unavailable("NOT_CONFIGURED")
         try:
             if partner.company_register_number:
-                return [self._by_fn(normalize_fn(partner.company_register_number), key, deadline)]
+                return [self._by_fn(register_fn(partner.company_register_number), key, deadline)]
             return [self._by_name(partner, key, deadline)]
         except SourceUnavailable as error:
             return self.unavailable(error.code)
 
     def _extract(self, fn, key, deadline):
+        """The extract's details, or None if the FN isn't in the register; and the time of the answer."""
         request = build_extract_request(fn, today_in_vienna())
-        answer, queried_at = _call(request, "AUSZUG_V2_RESPONSE", key, deadline)
+        try:
+            answer, queried_at = _call(request, "AUSZUG_V2_RESPONSE", key, deadline)
+        except FnNotInRegister:
+            return None, utc_now()
         return parse_extract(answer, fn), queried_at
 
     def _by_fn(self, fn, key, deadline):

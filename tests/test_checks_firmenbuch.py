@@ -1,11 +1,13 @@
 """SCRUM-77, SCRUM-78: Firmenbuch adapter (REQ-FUNC-035). The Firmenbuch service is always mocked.
 
-The fixtures follow the service's WSDL (fbw.wsdl): elements and attributes are in the operation's
-namespace. No real response has been recorded yet (SCRUM-80); the values are made up.
+The made-up fixtures below follow the service's WSDL (fbw.wsdl): elements and attributes are in the operation's
+namespace. Real answers recorded on 02.12.2026 (SCRUM-80) are in tests/fixtures/firmenbuch/; see the README
+there for what was removed.
 """
 
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -29,6 +31,7 @@ from checks.sources.firmenbuch import (
     SEARCH_NS,
     FirmenbuchAdapter,
     postcode_of,
+    register_fn,
 )
 from checks.sources.registry import validate
 
@@ -87,6 +90,14 @@ def search(*hits):
 
 NO_COMPANY = f'<f:AUSZUG_V2_RESPONSE xmlns:f="{EXTRACT_RESPONSE_NS}"/>'
 FAULT = "<s:Fault><faultcode>s:Client</faultcode><faultstring>Fehler</faultstring></s:Fault>"
+
+
+RECORDED = Path(__file__).parent / "fixtures" / "firmenbuch"
+
+
+def recorded(name, status=200):
+    """A real answer of the service, recorded on 02.12.2026 (SCRUM-80)."""
+    return mock.Mock(status_code=status, content=(RECORDED / name).read_bytes())
 
 
 def run(partner, *responses):
@@ -314,6 +325,66 @@ def test_req_int_013_source_down_is_unknown_source_unavailable(responses, code, 
     assert (result.result, result.reason) == (UNKNOWN, SOURCE_UNAVAILABLE)
     assert result.details == {"error": code}
     assert TEST_KEY not in caplog.text
+
+
+def test_req_func_035_recorded_active_company_by_fn_is_true():
+    """REQ-FUNC-035: the real extract of an active company (STRABAG SE) → TRUE with FN, name, form and address."""
+    partner = Partner(vat_number="ATU12345678", company_register_number="FN 088983 h")
+    result, post = run(partner, recorded("extract_active_88983h.xml"))
+    assert result.result == TRUE
+    assert result.details == {
+        "companyRegisterNumber": "88983h",
+        "registeredName": "STRABAG SE",
+        "legalForm": "Europäische Gesellschaft (SE)",
+        "registeredAddress": "Triglavstraße 9, 9500 Villach",
+        "status": "active",
+        "matchedBy": "companyRegisterNumber",
+    }
+    assert sent(post)[1]["FNR"] == "88983h"
+
+
+def test_req_func_035_recorded_deleted_company_by_fn_is_false():
+    """REQ-FUNC-035: the real extract of a deleted company → FALSE with status "deleted" and the deletion date."""
+    partner = Partner(vat_number="ATU12345678", company_register_number="250135x")
+    result, _ = run(partner, recorded("extract_deleted_250135x.xml"))
+    assert result.result == FALSE
+    assert result.details == {
+        "companyRegisterNumber": "250135x",
+        "registeredName": "STRABAG Property and Facility Services GmbH",
+        "status": "deleted",
+        "deletedOn": "2015-09-24",
+        "matchedBy": "companyRegisterNumber",
+    }
+
+
+@pytest.mark.parametrize("fault", ["fault_fn_not_found.xml", "fault_fn_invalid.xml"])
+def test_req_func_035_recorded_fn_not_in_register_is_false(fault):
+    """REQ-FUNC-035: the real fault for an FN that doesn't exist or can't exist (HTTP 500) → FALSE, no retry."""
+    partner = Partner(vat_number="ATU12345678", company_register_number="999990z")
+    result, post = run(partner, recorded(fault, status=500))
+    assert (result.result, result.details) == (FALSE, {})
+    assert post.call_count == 1
+
+
+def test_req_func_035_recorded_search_finds_the_company_by_the_vies_name():
+    """REQ-FUNC-035: the real search and extract for the VIES name "STRABAG SE" → TRUE with FN 88983h."""
+    partner = Partner(vat_number="ATU12345678", vies_name="STRABAG SE")
+    result, post = run(partner, recorded("search_strabag.xml"), recorded("extract_active_88983h.xml"))
+    assert result.result == TRUE
+    assert (result.details["companyRegisterNumber"], result.details["matchedBy"]) == ("88983h", "viesName")
+    assert sent(post, 1)[1]["FNR"] == "88983h"
+
+
+def test_req_func_035_search_hit_not_in_register_is_dropped_not_false():
+    """REQ-FUNC-035: a name-search hit whose extract says the FN doesn't exist is left out, never FALSE."""
+    hit = search(("123456a", "Muster Bau GmbH", "Wien"))
+    result, _ = run(BY_VIES_NAME, hit, recorded("fault_fn_not_found.xml", status=500))
+    assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
+
+
+def test_req_func_035_fn_is_written_without_leading_zeros():
+    """REQ-FUNC-035: the search writes "088983h", the extract "88983 h"; both are reported as "88983h"."""
+    assert register_fn("088983h") == register_fn("FN 88983 h") == "88983h"
 
 
 def test_req_maint_003_adapter_fits_the_registry():

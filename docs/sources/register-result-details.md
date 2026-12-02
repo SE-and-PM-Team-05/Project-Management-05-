@@ -15,7 +15,8 @@ Change this page in a pull request before changing the keys in code, so all thre
   are always included when the table says so, even when empty, because an empty list is itself the answer.
 - Dates are ISO 8601 (`2026-11-19`).
 - The FN is called `companyRegisterNumber`, as in the check input and the BMF check, written like the input
-  stores it: no spaces, lowercase check letter, no "FN" prefix (`123456a`).
+  stores it: no spaces, lowercase check letter, no "FN" prefix (`123456a`). The Firmenbuch check also leaves
+  out leading zeros, as the register's extract does (`88983h`, not `088983h`; SCRUM-80).
 - Why a result is UNKNOWN goes in `reason` (SOURCE_UNAVAILABLE, AMBIGUOUS_MATCH, NO_DETAILS_FOUND), not in `details`.
 - NOT_APPLICABLE results have no `details`.
 - UNKNOWN / SOURCE_UNAVAILABLE: `details` holds only `error`, a short language-neutral code such as `"TIMEOUT"`,
@@ -137,6 +138,8 @@ use this as test data for the result page before the adapters exist.
 
 ## Open points
 
+- The Firmenbuch keys are confirmed with live answers (SCRUM-80, 02.12.2026); the register field each key
+  comes from is listed in `docs/sources/firmenbuch.md`.
 - The example values (license codes such as `"BAUMEISTER"`, GISA number format) are made up: a real
   `licenseCode` is GISA's numeric trade key. Antonia and Maryam replace them with real
   ones after the first live lookup (SCRUM-80, SCRUM-84) and note the register field each key comes from.
