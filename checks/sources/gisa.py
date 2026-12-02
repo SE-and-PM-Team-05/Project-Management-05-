@@ -162,11 +162,11 @@ def _call(operation, soap_xml, deadline):
     result = _child(answer, f"{operation}Result") if answer is not None else None
     if answer is None or _local(answer.tag) != f"{operation}Response" or result is None:
         raise SourceUnavailable("INVALID_RESPONSE")
-    # A real answer without problems has no Returncode at all (live answer, SCRUM-84); one that is there and
-    # isn't OK, or a key error message, means GISA couldn't answer.
+    # A real answer without problems has neither a Returncode nor a Meldung (live answers, SCRUM-84). A Returncode
+    # other than OK, or any Meldung without a Returncode, means GISA couldn't answer: never read it as "no licenses".
     returncode = _text(result, "Returncode")
     codes = [_text(m, "Code") for m in _children(_child(result, "MeldungListe"), "Meldung")]
-    if returncode not in ("", "OK") or INVALID_KEY_CODE in codes:
+    if returncode not in ("", "OK") or (not returncode and codes) or INVALID_KEY_CODE in codes:
         logger.warning("GISA %s answered %s: codes %s", operation, returncode or "without Returncode", codes)
         raise SourceUnavailable("INVALID_API_KEY" if INVALID_KEY_CODE in codes else "GISA_ERROR")
     return result, queried_at
