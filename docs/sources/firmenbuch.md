@@ -1,0 +1,82 @@
+# Source: Firmenbuch (Austrian company register)
+
+Integration note required by REQ-INT-016. Code: `checks/sources/firmenbuch.py`, tests:
+`tests/test_checks_firmenbuch.py` (recorded answers in `tests/fixtures/firmenbuch/`), details keys:
+`docs/sources/register-result-details.md`.
+
+| | |
+|---|---|
+| **Owner** | Federal Ministry of Justice, open data under IWG/HVD via JustizOnline (SRS reference R8) |
+| **Checks** | `inCompanyRegister` (REQ-FUNC-035) |
+| **Applies to** | Austrian partners (`ATU` VAT number or an FN given), as the other Austrian sources (REQ-FUNC-038) |
+| **Access** | Live SOAP 1.1 call with an API key (operator credential, C8). Env var `FIRMENBUCH_API_KEY`, sent as the `X-API-KEY` header |
+| **Endpoint** | `POST https://justizonline.gv.at/jop/api/at.gv.justiz.fbw/ws` (WSDL from the same address) |
+| **Freshness** | Live; `dataTimestamp` is the time BizPartnerCheck sent the query that answered last (UTC) |
+
+## API key
+
+Issued on JustizOnline after logging in with ID Austria (held by Maryam Salem, SCRUM-20). The key is read
+only from the environment and never logged, stored in a result or committed.
+
+## No search by VAT number
+
+The service has no VAT search: the extract (`AUSZUG_V2_REQUEST`) takes an FN, the search
+(`SUCHEFIRMAREQUEST`) a company name. So (customer decision 28.11.2026, SRS v2.11):
+
+1. **FN given:** the extract for that FN. Active → TRUE; deleted, not found or not a valid FN → FALSE.
+2. **No FN:** a name search with the name VIES returned, else the given company name, keeping only hits whose
+   name matches by the rules of `nameMatchesVat` (`checks/names.py`); then the extract of each hit (status and
+   postcode). Several hits are narrowed by the VIES postcode. One active hit → TRUE; several → UNKNOWN /
+   AMBIGUOUS_MATCH with `candidates`; none, or only deleted ones → UNKNOWN / NO_DETAILS_FOUND. More than
+   `MAX_EXTRACTS` (5) hits → AMBIGUOUS_MATCH without reading extracts. A name search never gives FALSE.
+
+Requests use `UMFANG` `Kurzinformation` (short extract) and `SUCHBEREICH` `1` (current names), `EXAKTESUCHE`
+`false`.
+
+## Response fields used
+
+| Firmenbuch field (`AUSZUG_V2_RESPONSE`) | Used for |
+|---|---|
+| `FNR` attribute (e.g. `88983 h`) | `companyRegisterNumber`, without spaces and leading zeros (`88983h`) |
+| `FIRMA/FI_DKZ02/BEZEICHNUNG` (current entry) | `registeredName`, the lines joined with spaces |
+| `FIRMA/FI_DKZ07/RECHTSFORM/TEXT` | `legalForm` (e.g. `Europäische Gesellschaft (SE)`) |
+| `FIRMA/FI_DKZ03` (`STRASSE`, `HAUSNUMMER`, `PLZ`, `ORT`) | `registeredAddress` and the postcode for narrowing |
+| `MIT_FIRMA_GELOESCHT_DURCH_VNR` attribute on any entry | `status: "deleted"`; the `VOLLZ` with that `VNR` gives `deletedOn` |
+
+A deleted company's short extract has no address and no legal form, so those keys are left out. The search
+answer (`SUCHEFIRMARESPONSE/ERGEBNIS`) gives `FNR` (with leading zeros, e.g. `088983h`), `NAME`, `SITZ`,
+`RECHTSFORM` and `STATUS` (`gelöscht` or empty), but no postcode.
+
+## Error cases
+
+| Case | Result |
+|---|---|
+| `FIRMENBUCH_API_KEY` not set | UNKNOWN / SOURCE_UNAVAILABLE, `error: "NOT_CONFIGURED"` (no call) |
+| SOAP fault "Firmenbuchnummer existiert nicht" (HTTP 500) | FN lookup: FALSE, no `details`. Name search: that hit is left out |
+| SOAP fault "Firmenbuchnummer ist ungültig! (max. 6 Ziffern plus Prüfzeichen)" (HTTP 500), e.g. a wrong check letter | Same as "existiert nicht": such an FN can't be in the register |
+| Any other SOAP fault, not retried | UNKNOWN / SOURCE_UNAVAILABLE, `error: "SOAP_FAULT"` (fault text logged) |
+| HTTP error below 500 (e.g. 401 for a wrong key) | UNKNOWN / SOURCE_UNAVAILABLE, `error: "HTTP_<status>"` |
+| Timeout, network error or HTTP 5xx twice | `TIMEOUT`, `NETWORK_ERROR`, `HTTP_<status>` (one retry, REQ-REL-003) |
+| Answer that isn't the expected response element | UNKNOWN / SOURCE_UNAVAILABLE, `error: "INVALID_RESPONSE"` |
+
+## Live lookup (SCRUM-80, 02.12.2026)
+
+Run with the operator's key against the real service:
+
+| Request | Answer | Time |
+|---|---|---|
+| Search "STRABAG" | 64 hits | 1.1 s |
+| Extract `250135x` | deleted company, deleted on 2015-09-24 → FALSE | 0.3 s |
+| Extract `88983h` and `088983h` | the same active company (STRABAG SE) → TRUE | 0.6 s |
+| Extract `999990z` (valid check letter, not given out) | fault "Firmenbuchnummer existiert nicht" | 0.3 s |
+| Extract `999999z` (wrong check letter) | fault "Firmenbuchnummer ist ungültig!" | 0.3 s |
+| Adapter, VIES name "STRABAG SE" | TRUE, FN `88983h`, 2 extracts read | 1.9–2.5 s |
+
+So a lookup by FN takes well under a second and a name search with a few hits about 2 s, within the 8 s
+budget (REQ-INT-013).
+
+## Open points
+
+- `statusText` (e.g. a company in liquidation) isn't filled yet.
+- Terms of use of the IWG/HVD interface (attribution, limits) are still to be reviewed and noted here
+  (REQ-COMP-004).
