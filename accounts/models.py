@@ -100,6 +100,14 @@ class User(AbstractUser):
         """
         return bool(self.organization_id) and (self.is_review_user or self.is_org_admin)
 
+    @property
+    def can_view_check_requests(self):
+        """Whether the user sees any stored check requests: all of the organization's (Review User, Org Admin)
+        or their own (Request User) (SRS Appendix A, REQ-FUNC-055). Decides the check list, the report and
+        their menu link; checks.listing.visible_check_requests decides which requests.
+        """
+        return self.can_view_organization_requests or (bool(self.organization_id) and self.is_request_user)
+
     def __str__(self):
         return self.email
 

@@ -19,7 +19,8 @@ be is open with the Product Owner.
   .pages a, .pages span { margin-right: 1rem; }
 </style>
 
-<h1>{% translate "Checks" %}</h1>
+<h1>{% if own_only %}{% translate "My checks" %}{% else %}{% translate "Checks" %}{% endif %}</h1>
+{% if own_only %}<p>{% translate "You see the checks you started yourself." %}</p>{% endif %}
 
 <form method="get">
   <div class="filters">
@@ -78,7 +79,7 @@ be is open with the Product Owner.
           <td><a href="{% url 'check_detail' check_request.id %}"><code>{{ check_request.id }}</code></a></td>
         </tr>
       {% empty %}
-        <tr><td colspan="7">{% if has_any_request %}{% translate "No checks match these filters." %}{% else %}{% translate "Your organization has no checks yet." %}{% endif %}</td></tr>
+        <tr><td colspan="7">{% if has_any_request %}{% translate "No checks match these filters." %}{% else %}{% if own_only %}{% translate "You haven't started any checks yet." %}{% else %}{% translate "Your organization has no checks yet." %}{% endif %}{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>

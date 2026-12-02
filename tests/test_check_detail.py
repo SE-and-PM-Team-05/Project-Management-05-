@@ -218,7 +218,7 @@ def test_request_user_opens_own_request(client, requester, full_request):
     response = get_detail(client, requester, full_request)
 
     assert response.status_code == 200
-    assert "← All checks" not in response.content.decode()  # no list for plain Request Users (Appendix A)
+    assert "← All checks" in response.content.decode()  # back to their own list (SCRUM-92)
 
 
 def test_request_user_gets_404_for_a_colleagues_request(client, organization, full_request):

@@ -14,8 +14,7 @@ from django.utils.cache import patch_vary_headers
 from django.utils.translation import gettext as _
 from django.views.decorators.csrf import csrf_exempt
 
-from .listing import CheckListFilterForm, filter_check_requests, sort_check_requests
-from .models import CheckRequest
+from .listing import CheckListFilterForm, filter_check_requests, sort_check_requests, visible_check_requests
 from .results import format_utc, utc_now
 from .views import DISCLAIMER, api_error, create_check
 
@@ -36,13 +35,14 @@ API_PARAMETERS = {
 FORM_TO_API = {field: parameter for parameter, field in API_PARAMETERS.items()}
 
 
-def report_requests(organization, filters):
-    """Every request of `organization` that matches the cleaned filters, sorted, with what to_json() reads.
+def report_requests(requests, filters):
+    """Every request in `requests` (what the user may see) that matches the cleaned filters, sorted, with what
+    to_json() reads.
 
     Results and the organization are loaded in two extra queries in total, not one per request, so 1,000 rows
     stay well within 2 s (REQ-PERF-003).
     """
-    queryset = filter_check_requests(CheckRequest.objects.filter(organization=organization), filters)
+    queryset = filter_check_requests(requests, filters)
     queryset, sort = sort_check_requests(queryset, filters.get("sort"))
     return queryset.select_related("organization").prefetch_related("results"), sort
 
@@ -60,13 +60,15 @@ def applied_filters(filters):
 def build_report(user, filters):
     """The report body: when and for whom it was made, the filters, and every matching request (REQ-FUNC-053).
 
-    Each request has the shape of SRS Appendix B (CheckRequest.to_json), with the stored allChecksPassed.
+    Each request has the shape of SRS Appendix B (CheckRequest.to_json), with the stored allChecksPassed. "scope"
+    says whether it covers the whole organization or only the user's own requests (REQ-FUNC-055).
     """
-    requests, sort = report_requests(user.organization, filters)
+    requests, sort = report_requests(visible_check_requests(user), filters)
     entries = [check_request.to_json() for check_request in requests]
     return {
         "generatedAt": format_utc(utc_now()),
         "organization": user.organization.name,
+        "scope": "organization" if user.can_view_organization_requests else "own",
         "filters": applied_filters(filters),
         "sort": sort,
         "count": len(entries),
@@ -82,10 +84,10 @@ def render_report_page(request, report, status=200):
 @login_required
 def check_report(request):
     """GET /checks/report: the check list's filtered requests as one printable page, or as JSON with
-    ?format=json (REQ-FUNC-053). Review Users and Org Admins only, like the list (SRS Appendix A)."""
+    ?format=json (REQ-FUNC-053). The same requests as the list: Request Users get their own (REQ-FUNC-055)."""
     user = request.user
-    if not user.can_view_organization_requests:
-        return HttpResponseForbidden(_("Only Review Users and Org Admins can see the organization's checks."))
+    if not user.can_view_check_requests:
+        return HttpResponseForbidden(_("You need the Request User, Review User or Org Admin role to see checks."))
     as_json = request.GET.get("format") == "json"
     form = CheckListFilterForm(request.GET)
     if not form.is_valid():
@@ -113,9 +115,10 @@ def _list_checks(request):
     user = request.user
     if not user.is_authenticated:
         return api_error(401, "NOT_AUTHENTICATED", _("Log in to use the API."))
-    if not user.can_view_organization_requests:
+    # Review Users and Org Admins get the organization's requests, Request Users their own (REQ-FUNC-055).
+    if not user.can_view_check_requests:
         return api_error(
-            403, "PERMISSION_DENIED", _("You need the Review User or Org Admin role to list the organization's checks.")
+            403, "PERMISSION_DENIED", _("You need the Request User, Review User or Org Admin role to list checks.")
         )
     unknown = sorted(set(request.GET) - set(API_PARAMETERS))
     if unknown:

@@ -14,7 +14,7 @@ The Django skeleton and CI are in place (**SCRUM-17**). The app is deployed to *
 
 Organizations can register (**SCRUM-21**). The organization's own VAT number is checked with VIES at registration (**SCRUM-52**, REQ-FUNC-004): a number VIES reports invalid is rejected, and if VIES can't be reached the organization is registered anyway and marked "VAT unverified", which the Super Admin can filter for under `/admin/` → Organizations. And `POST /api/v1/checks` checks a partner by its VAT number, optionally with its company name (**SCRUM-24**, **SCRUM-93**, see [API](#api)). Users create, list and revoke API tokens on the **API tokens** page (`/tokens/`) or through `/api/v1/tokens` (**SCRUM-72**), and every API call can authenticate with one as a Bearer token (**SCRUM-71**), with at most 30 checks per minute per user across all tokens and the web form (**SCRUM-94**).
 
-Review Users and Org Admins see their organization's stored checks on the **Checks** page (`/checks/`), filtered by date range (UTC days, both inclusive), VAT number, company name (the typed one or the name VIES registered, so checks started with only a VAT number are found too), requesting user and result (any check, or one chosen check), sorted by clicking a column header and paged 50 at a time (**SCRUM-89**, REQ-FUNC-052). The request ID opens the detail page (`/checks/<id>/`) with every stored field and who made the request (**SCRUM-90**, REQ-FUNC-054); Request Users can open their own requests there. The filtered list can be exported as one report, as a printable page or JSON, also through `GET /api/v1/checks` (**SCRUM-91**, REQ-FUNC-053, see [API](#api)).
+Review Users and Org Admins see their organization's stored checks on the **Checks** page (`/checks/`), filtered by date range (UTC days, both inclusive), VAT number, company name (the typed one or the name VIES registered, so checks started with only a VAT number are found too), requesting user and result (any check, or one chosen check), sorted by clicking a column header and paged 50 at a time (**SCRUM-89**, REQ-FUNC-052). The request ID opens the detail page (`/checks/<id>/`) with every stored field and who made the request (**SCRUM-90**, REQ-FUNC-054). The filtered list can be exported as one report, as a printable page or JSON, also through `GET /api/v1/checks` (**SCRUM-91**, REQ-FUNC-053, see [API](#api)). Request Users see only the checks they started themselves – on the **Checks** page (titled "My checks"), in the report, on the detail page and through `GET /api/v1/checks` and `GET /api/v1/checks/{id}` (**SCRUM-92**, REQ-FUNC-055).
 
 ## Run it locally
 
@@ -377,7 +377,7 @@ This calls the real VIES service. The tests never do; they mock VIES. How VIES i
 
 ### `GET /api/v1/checks` – all stored checks as one report
 
-Returns every stored check request of your organization that matches the filters, in one call and without paging (REQ-FUNC-053, SCRUM-91). Only users with the Review User or Org Admin role may call it (403 `PERMISSION_DENIED` otherwise). It never contains another organization's checks.
+Returns every stored check request of your organization that matches the filters, in one call and without paging (REQ-FUNC-053, SCRUM-91). Review Users and Org Admins get every check of the organization; Request Users get only the checks they started themselves (REQ-FUNC-055, SCRUM-92), and `scope` in the answer says which (`organization` or `own`). Users without one of these roles get 403 `PERMISSION_DENIED`. It never contains another organization's checks.
 
 | Parameter | Meaning |
 |---|---|
@@ -388,7 +388,7 @@ Returns every stored check request of your organization that matches the filters
 | `check`, `result` | Requests where at least one check has this result (`TRUE`, `FALSE`, `UNKNOWN`, `NOT_APPLICABLE`); with `check`, only that check counts |
 | `sort` | `received`, `vat`, `name` or `user`, with a leading `-` for descending; default `-received` (newest first) |
 
-An unknown parameter or an invalid value gets **400 `INVALID_INPUT`** with the field errors under the parameter names. The answer holds `generatedAt`, `organization`, the `filters` that were applied (normalized), `sort`, `count`, the `requests` (each in the shape of the `POST` response, with the `allChecksPassed` stored at the time) and the `disclaimer`. With `Accept: text/html` the same report comes as a printable page.
+An unknown parameter or an invalid value gets **400 `INVALID_INPUT`** with the field errors under the parameter names. The answer holds `generatedAt`, `organization`, `scope`, the `filters` that were applied (normalized), `sort`, `count`, the `requests` (each in the shape of the `POST` response, with the `allChecksPassed` stored at the time) and the `disclaimer`. With `Accept: text/html` the same report comes as a printable page.
 
 ```bash
 curl "https://<your-service>.onrender.com/api/v1/checks?from=2026-11-01&to=2026-11-30&result=UNKNOWN" \
@@ -396,6 +396,15 @@ curl "https://<your-service>.onrender.com/api/v1/checks?from=2026-11-01&to=2026-
 ```
 
 In the browser, the **Checks** page links its current filters to the same report as a printable page and as a JSON download (`/checks/report`, `?format=json`). 1,000 stored requests load within 2 s (REQ-PERF-003, `tests/test_check_report.py`).
+
+### `GET /api/v1/checks/{id}` – one stored check
+
+Returns one stored check request in the shape of the `POST` response, with the stored `allChecksPassed` and the disclaimer (SCRUM-92). Review Users and Org Admins can read every check of their organization, Request Users only their own (REQ-FUNC-055). A check of another organization, a colleague's check for a plain Request User and an unknown ID all get the same **404 `NOT_FOUND`** (REQ-FUNC-013). With `Accept: text/html` it comes as the printable result page. Stored checks can't be changed: `PUT`, `PATCH`, `POST` and `DELETE` get **405** with `Allow: GET` (deleting, REQ-FUNC-060, is a later ticket).
+
+```bash
+curl https://<your-service>.onrender.com/api/v1/checks/c1f0a7e2-5d1b-4b7e-9a10-3e2f6b8d9c41 \
+  -H "Authorization: Bearer $BPC_TOKEN"
+```
 
 ### `/api/v1/tokens` – manage API tokens
 
