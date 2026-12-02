@@ -304,11 +304,11 @@ def test_result_filter_can_be_limited_to_one_check(client, reviewer, requester):
 
 
 def test_check_without_result_is_rejected(client, reviewer):
-    """REQ-FUNC-052: choosing a check without a result to look for shows an error."""
+    """REQ-FUNC-052: choosing a check without a result to look for shows an error under the check."""
     response = get_list(client, reviewer, check_name="vatValid")
 
     assert response.context["page"] is None
-    assert "result" in response.context["form"].errors
+    assert "check_name" in response.context["form"].errors
 
 
 def test_unknown_results_are_shown_with_their_reason(client, reviewer, requester):

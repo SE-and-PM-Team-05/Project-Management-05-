@@ -71,7 +71,8 @@ class CheckListFilterForm(forms.Form):
         if date_from and date_to and date_from > date_to:
             self.add_error("date_to", _("The end date must not be before the start date."))
         if cleaned.get("check_name") and not cleaned.get("result"):
-            self.add_error("result", _("Choose the result to look for in this check."))
+            # Under the check, which is the field that has no effect without a result (SCRUM-98).
+            self.add_error("check_name", _("Choose the result to look for in this check."))
         return cleaned
 
 
@@ -88,6 +89,26 @@ def visible_check_requests(user):
     if user.can_view_organization_requests:
         return requests
     return requests.filter(requested_by=user)
+
+
+def is_valid_sort(sort):
+    """True for a key of SORT_FIELDS, optionally with a leading "-"."""
+    return sort.removeprefix("-") in SORT_FIELDS
+
+
+class ReportFilterForm(CheckListFilterForm):
+    """The filters of the report (REQ-FUNC-053): like the list, but an unknown sort key is an error (SCRUM-98).
+
+    The list stays lenient, so an old bookmark still opens it; a report is evidence, and its "sort" must say
+    how it was really sorted.
+    """
+
+    def clean_sort(self):
+        sort = self.cleaned_data["sort"]
+        if sort and not is_valid_sort(sort):
+            keys = ", ".join(f"{key}, -{key}" for key in SORT_FIELDS)
+            raise forms.ValidationError(_("Unknown sort key. Use one of: %(keys)s.") % {"keys": keys})
+        return sort
 
 
 def start_of_day_utc(day):
@@ -172,7 +193,14 @@ def check_list(request):
         }
         for key, label in columns
     ]
-    context = {"form": form, "page": page, "headers": headers, "own_only": not user.can_view_organization_requests}
+    context = {
+        "form": form,
+        "page": page,
+        "headers": headers,
+        # The report rejects unknown sort keys, so its links carry the order really applied; no sort stays none.
+        "report_sort": sort if request.GET.get("sort") else None,
+        "own_only": not user.can_view_organization_requests,
+    }
     if page is not None and not page.paginator.count:
         # Tells "nothing checked yet" apart from "no match"; only asked when the filtered list is empty.
         context["has_any_request"] = organization_requests.exists()

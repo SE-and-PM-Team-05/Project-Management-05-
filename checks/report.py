@@ -14,7 +14,7 @@ from django.utils.cache import patch_vary_headers
 from django.utils.translation import gettext as _
 from django.views.decorators.csrf import csrf_exempt
 
-from .listing import CheckListFilterForm, filter_check_requests, sort_check_requests, visible_check_requests
+from .listing import ReportFilterForm, filter_check_requests, sort_check_requests, visible_check_requests
 from .results import format_utc, utc_now
 from .views import DISCLAIMER, api_error, create_check
 
@@ -89,7 +89,7 @@ def check_report(request):
     if not user.can_view_check_requests:
         return HttpResponseForbidden(_("You need the Request User, Review User or Org Admin role to see checks."))
     as_json = request.GET.get("format") == "json"
-    form = CheckListFilterForm(request.GET)
+    form = ReportFilterForm(request.GET)
     if not form.is_valid():
         if as_json:
             fields = {field: [str(message) for message in messages] for field, messages in form.errors.items()}
@@ -125,7 +125,7 @@ def _list_checks(request):
         # An ignored misspelt filter would silently return too many requests.
         fields = {name: [_("Unknown parameter.")] for name in unknown}
         return api_error(400, "INVALID_INPUT", _("Some parameters are invalid."), fields)
-    form = CheckListFilterForm({field: request.GET.get(parameter, "") for parameter, field in API_PARAMETERS.items()})
+    form = ReportFilterForm({field: request.GET.get(parameter, "") for parameter, field in API_PARAMETERS.items()})
     if not form.is_valid():
         fields = {
             FORM_TO_API.get(field, field): [str(message) for message in messages]
