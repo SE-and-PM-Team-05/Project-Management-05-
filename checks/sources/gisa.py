@@ -1,4 +1,5 @@
 """GISA adapter: does the partner hold active business licenses, and who is responsible? (REQ-FUNC-036)
+Does it hold all the licenses the caller asked for? (REQ-FUNC-037)
 
 GISA's public interface V2 (SOAP 1.1, BMWET) can't be searched by VAT number, only by FN, company name or
 GISA number (interface documentation V2, SearchPersonJur). So, like the Firmenbuch check:
@@ -9,6 +10,11 @@ GISA number (interface documentation V2, SearchPersonJur). So, like the Firmenbu
 - No FN: SearchPersonJur by the name VIES returned, else by the given company name. A match by name is never
   definite (SRS UC-04, 5c): UNKNOWN / AMBIGUOUS_MATCH with the licenses found, so a person can judge; no
   match → UNKNOWN / NO_DETAILS_FOUND. A name search never gives FALSE.
+
+hasRequiredLicenses is decided from the same licenses, without another call: without requiredLicenseCodes it
+is NOT_APPLICABLE; when inBusinessLicenseRegister is TRUE or FALSE, it is TRUE only if every requested code is
+among the active licenses, otherwise FALSE naming the missing ones; when inBusinessLicenseRegister is UNKNOWN,
+it is UNKNOWN for the same reason, because a missing license can't be told from one GISA didn't show.
 
 One GISA entry ("Gewerbe", with its own GISA number) is one license. A license counts as active unless it has
 ended (EndigungDatum on or before today) or is dormant (Ruhend/IstRuhend). The responsible person is the
@@ -31,7 +37,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from ..names import names_match
-from ..results import AMBIGUOUS_MATCH, FALSE, NO_DETAILS_FOUND, TRUE
+from ..results import AMBIGUOUS_MATCH, FALSE, NO_DETAILS_FOUND, NOT_APPLICABLE, TRUE, UNKNOWN, CheckResult
 from .base import SourceAdapter
 from .bmf import is_austrian, normalize_fn
 from .http import SourceUnavailable, post_within_budget
@@ -39,6 +45,7 @@ from .http import SourceUnavailable, post_within_budget
 logger = logging.getLogger(__name__)
 
 CHECK = "inBusinessLicenseRegister"
+REQUIRED_CHECK = "hasRequiredLicenses"
 GISA_URL = "https://www.gisa.gv.at/gisa-svc-public/GisaPublicV2.svc/soap"
 SOAP_NS = "http://schemas.xmlsoap.org/soap/envelope/"
 # Namespace of the operation elements and their `input` (xsd0).
@@ -240,13 +247,24 @@ def search_entry(hit):
     return {key: hit[key] for key in ("gisaNumber", "licenseCode", "name") if hit[key]}
 
 
+def _code(code):
+    """A license code for comparing: case and surrounding spaces don't matter (register-result-details.md)."""
+    return code.strip().casefold()
+
+
+def missing_codes(required, licenses):
+    """The requested codes, as the caller sent them, that none of the active `licenses` has."""
+    held = {_code(lic.get("licenseCode", "")) for lic in licenses}
+    return [code for code in required if _code(code) not in held]
+
+
 def today_in_vienna():
     return datetime.now(VIENNA).date().isoformat()
 
 
 class GisaAdapter(SourceAdapter):
     source = "GISA"
-    checks = (CHECK,)
+    checks = (CHECK, REQUIRED_CHECK)
 
     def applies_to(self, partner):
         return is_austrian(partner)
@@ -254,13 +272,30 @@ class GisaAdapter(SourceAdapter):
     def run(self, partner, deadline):
         key = api_key()
         if not key:
-            return self.unavailable("NOT_CONFIGURED")
-        try:
-            if partner.company_register_number:
-                return [self._by_fn(normalize_fn(partner.company_register_number), key, deadline)]
-            return [self._by_name(partner, key, deadline)]
-        except SourceUnavailable as error:
-            return self.unavailable(error.code)
+            register = self.unavailable("NOT_CONFIGURED")[0]
+        else:
+            try:
+                if partner.company_register_number:
+                    register = self._by_fn(normalize_fn(partner.company_register_number), key, deadline)
+                else:
+                    register = self._by_name(partner, key, deadline)
+            except SourceUnavailable as error:
+                register = self.unavailable(error.code)[0]
+        return [register, self._required(partner.required_license_codes, register)]
+
+    def _required(self, required, register):
+        """hasRequiredLicenses (REQ-FUNC-037), from the inBusinessLicenseRegister result; no further call."""
+        if not required:
+            # Without requested codes the check doesn't apply, even when GISA is down.
+            return CheckResult(REQUIRED_CHECK, NOT_APPLICABLE, self.source)
+        moment = register.data_timestamp
+        if register.result == UNKNOWN:
+            # A license GISA didn't show can't be called missing; SOURCE_UNAVAILABLE keeps its error code.
+            details = register.details if list(register.details) == ["error"] else None
+            return self.unknown(REQUIRED_CHECK, register.reason, moment, details)
+        missing = missing_codes(required, register.details.get("licenses", []))
+        details = {"requiredLicenseCodes": list(required), "missingLicenseCodes": missing}
+        return self.result(REQUIRED_CHECK, FALSE if missing else TRUE, moment, details=details)
 
     def _active_licenses(self, hits, key, deadline, with_holder=False):
         """The active licenses among `hits` (at most MAX_DETAILS), each read with GetGewerbeV2; and the time of
@@ -277,11 +312,11 @@ class GisaAdapter(SourceAdapter):
 
     def _by_fn(self, fn, key, deadline):
         result, queried_at = _call("SearchPersonJur", build_search_request(key, fn=fn), deadline)
-        # Keep only licenses of this FN, in case GISA's search is not exact.
         found = parse_search(result)
         if not found:
             # Not in GISA at all: FALSE, `licenses` empty and no `matchedBy` (register-result-details.md).
             return self.result(CHECK, FALSE, queried_at, details={"licenses": []})
+        # Keep only licenses of this FN, in case GISA's search is not exact.
         hits = [h for h in found if h["companyRegisterNumber"] in ("", fn)]
         if not hits:
             # GISA found licenses, but none under this FN as written here (e.g. "0123456a" or with a court
