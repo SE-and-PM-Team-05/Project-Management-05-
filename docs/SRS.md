@@ -1,7 +1,7 @@
 # Software Requirements Specification
 ## For BizPartnerCheck
 
-Version 2.14 (combined team version)  
+Version 2.15 (combined team version)  
 Prepared by Luka Herceg, Elias Hoffstadt, WŚ and Tony  
 Practical Projects 2026/27  
 2026-10-22
@@ -35,6 +35,7 @@ Practical Projects 2026/27
 | Luka Herceg | 2026-11-28 | OD-01: the options for a name-only match on the fake-company list are listed, with the team's proposal C (VIES name and postcode must both match for TRUE, otherwise UNKNOWN), to be decided by the customer at the Sprint 3 review. FUNC-033 is unchanged until then (SCRUM-93, SCRUM-97) | 2.12 |
 | Luka Herceg | 2026-11-28 | INT-006 added: after login every page the user's roles allow is reachable from the menu or the home page, because the team page could only be reached by typing its address. Impact: one new UI requirement in Sprint 3; traced to UN-04; to be confirmed with the customer at the Sprint 3 review (3.1.1, 2.8, traceability matrix; SCRUM-95) | 2.13 |
 | Luka Herceg | 2026-12-01 | SEC-003: the rate limit is 30 check requests per minute per user across all tokens and the web form, instead of 200 API requests per minute per token, because one user with several tokens could exceed the 200 checks per minute the service is built for (PERF-004), and the web form had no limit (SCRUM-94). The limit of 30 was set by the team and is to be confirmed with the customer at the Sprint 3 review. Impact: SEC-003; UC-04 counts the request after validation (steps 3–4, flows 3a and 4a); UC-05 gets alternative flow 4a | 2.14 |
+| Maryam Salem | 2026-12-01 | GISA (R9) cannot be searched by VAT number either: its public interface V2 offers only FN, company name and GISA number (`SearchPersonJur`, `GetGewerbeV2`). GISA is searched by FN, else by the name VIES returns, else by the given name; a name-only match stays UNKNOWN / AMBIGUOUS_MATCH. When no FN is given, GISA will run after the Firmenbuch and search by the FN it found, as the BMF check does (SCRUM-96). Agreed in the team on SCRUM-44; extends the customer decision of 28.11. to GISA and is to be mentioned at the Sprint 3 review. Impact: the GISA row in 3.1.3 (SCRUM-44, SCRUM-81, SCRUM-96) | 2.15 |
 
 ## 1. Introduction
 BizPartnerCheck is a multi-tenant web service that runs the due-diligence checks a construction company must perform on a prospective business partner in one request, and stores the result as evidence. Section 1 states purpose, scope and process; Section 2 describes the business case, stakeholders, use cases and constraints; Section 3 lists the verifiable requirements; Section 4 explains how they are verified; Section 5 holds supporting material.
@@ -293,7 +294,7 @@ None. Users need only a device with a current browser; no customer hardware or l
 | BMF fake-company list (R6) | Name, FN, VAT number, address, date listed | RSS feed imported into own DB; free | VAT, then FN (given, else the one the Firmenbuch check found), then normalized name (the VIES name, and the given name) | Daily sync |
 | ÖGK HFU list (R7) | Companies on the HFU list | SOAP web service (v3.0), live query per check; each query carries the requesting organization's UID; a daily import only if a full-list export is confirmed (SCRUM-19); free | VAT number (UID) only; no lookup by name or FN | Live |
 | Firmenbuch (R8) | Registration status, FN, legal form, managers; latest financial statement (R3) | Live call; operator credential (ID Austria) | FN, else company name (the name VIES returns for the VAT number, else the given name); no lookup by VAT number | Live |
-| GISA (R9) | Business licenses and responsible persons | Live call; operator credential (ID Austria) | VAT or FN, else name | Live |
+| GISA (R9) | Business licenses and responsible persons | Live call; operator credential (ID Austria) | FN, else company name (the name VIES returns, else the given name); no lookup by VAT number | Live |
 | Brevo (SMTP) | Verification, invitation and password-reset emails | SMTP with TLS; sender address on a verified domain for reliable delivery | – | – |
 
 | ID | Requirement | Acceptance criteria | P | V | Trace |
