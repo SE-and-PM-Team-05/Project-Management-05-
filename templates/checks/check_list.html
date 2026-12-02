@@ -42,6 +42,12 @@ be is open with the Product Owner.
 {% else %}
   <p>
     {% blocktranslate count total=page.paginator.count %}{{ total }} check found.{% plural %}{{ total }} checks found.{% endblocktranslate %}
+    {% if page.paginator.count %}
+      {# REQ-FUNC-053: every matching check in one report, with the same filters and order. #}
+      {% translate "Report of all of them:" %}
+      <a href="{% url 'check_report' %}{% querystring page=None %}">{% translate "printable page" %}</a> ·
+      <a href="{% url 'check_report' %}{% querystring page=None format='json' %}">JSON</a>
+    {% endif %}
   </p>
   <table>
     <thead>

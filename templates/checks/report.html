@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% comment %}
+REQ-FUNC-053 (SCRUM-91): every matching check request in one printable report. The same content as the JSON
+report (checks.report.build_report), except each check's "details" (e.g. the VIES reference number), which would
+make the table unreadable; the request ID links to the detail page that shows them. If a field is added to the
+JSON, add it here too. Results are shown as stored:
+UNKNOWN keeps its reason and is never shown as a pass or a fail (SRS 3.2.4).
+{% endcomment %}
+{% block title %}{% translate "Check report" %} – BizPartnerCheck{% endblock %}
+{% block content %}
+<style>
+  body { max-width: none; margin: 1rem 2rem; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; }
+  dt { font-weight: 600; }
+  dd { margin: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+  th, td { border: 1px solid #ccc; padding: .25rem .4rem; text-align: left; vertical-align: top; }
+  thead { display: table-header-group; }  /* repeat the header on every printed page */
+  tr { break-inside: avoid; }
+  td ul { margin: 0; padding-left: 1rem; }
+  @media print {
+    header, .no-print { display: none; }
+    body { margin: 0; }
+  }
+</style>
+
+<h1>{% translate "Check report" %}</h1>
+
+{% if errors %}
+  <p>{% translate "Some filters are invalid; nothing was listed." %}</p>
+  {{ errors }}
+  <p><a href="{% url 'check_list' %}">{% translate "Back to the checks" %}</a></p>
+{% else %}
+  <p class="no-print">
+    <a href="{% url 'check_list' %}{% querystring format=None %}">{% translate "Back to the checks" %}</a> ·
+    <a href="#" onclick="window.print(); return false;">{% translate "Print" %}</a>
+  </p>
+  <dl>
+    <dt>{% translate "Organization" %}</dt><dd>{{ report.organization }}</dd>
+    <dt>{% translate "Generated (UTC)" %}</dt><dd>{{ report.generatedAt }}</dd>
+    <dt>{% translate "Filters" %}</dt>
+    <dd>{% for name, value in report.filters.items %}{{ name }} = {{ value }}{% if not forloop.last %}; {% endif %}{% empty %}{% translate "none – all checks" %}{% endfor %}</dd>
+    <dt>{% translate "Sorted by" %}</dt><dd>{{ report.sort }}</dd>
+    <dt>{% translate "Checks" %}</dt><dd>{{ report.count }}</dd>
+  </dl>
+
+  <table>
+    <thead>
+      <tr>
+        <th>{% translate "Received (UTC)" %}</th>
+        <th>{% translate "Completed (UTC)" %}</th>
+        <th>{% translate "Partner" %}</th>
+        <th>{% translate "Requested by" %}</th>
+        <th>{% translate "Results" %}</th>
+        <th>{% translate "All checks passed" %}</th>
+        <th>{% translate "Request ID" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in report.requests %}
+        <tr>
+          <td>{{ entry.receivedAt }}</td>
+          <td>{{ entry.completedAt }}</td>
+          <td>
+            {{ entry.partner.vatNumber }}
+            {% if entry.partner.companyName %}<br>{{ entry.partner.companyName }}{% endif %}
+            {% if entry.partner.companyRegisterNumber %}<br>FN {{ entry.partner.companyRegisterNumber }}{% endif %}
+            {% if entry.partner.address %}<br>{{ entry.partner.address|linebreaksbr }}{% endif %}
+            {% if entry.partner.requiredLicenseCodes %}<br>{% translate "Licenses" %}: {{ entry.partner.requiredLicenseCodes|join:", " }}{% endif %}
+            {% if entry.reference %}<br>{% translate "Reference" %}: {{ entry.reference }}{% endif %}
+          </td>
+          <td>
+            {{ entry.requestedBy.user }}<br>
+            {{ entry.requestedBy.channel }}{% if entry.requestedBy.tokenName %} ({{ entry.requestedBy.tokenName }}){% endif %}
+          </td>
+          <td>
+            <ul>
+              {% for check in entry.checks %}
+                <li>
+                  {{ check.check }}: <strong>{{ check.result }}</strong>{% if check.reason %} / {{ check.reason }}{% endif %}
+                  ({{ check.source }}{% if check.dataTimestamp %}, {{ check.dataTimestamp }}{% endif %}{% if check.stale %}, {% translate "stale" %}{% endif %})
+                </li>
+              {% endfor %}
+            </ul>
+          </td>
+          <td>{% if "allChecksPassed" in entry %}{{ entry.allChecksPassed|yesno:"yes,no" }}{% else %}–{% endif %}</td>
+          <td><a href="{% url 'check_detail' entry.requestId %}"><code>{{ entry.requestId }}</code></a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7">{% translate "No checks match these filters." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p><em>{{ report.disclaimer }}</em></p>
+{% endif %}
+{% endblock %}
