@@ -288,7 +288,7 @@ def test_api_reports_invalid_values_with_the_api_names(client, reviewer):
     response = client.get(API_URL, {"from": "2026-11-12", "to": "2026-11-10", "check": "vatValid"})
 
     assert response.status_code == 400
-    assert set(response.json()["error"]["fields"]) == {"to", "result"}
+    assert set(response.json()["error"]["fields"]) == {"to", "check"}
 
 
 def test_api_returns_the_printable_report_for_text_html(client, reviewer, requester):
@@ -369,3 +369,76 @@ def test_report_query_count_does_not_grow_with_the_rows(client, reviewer, reques
     add_many(reviewer.organization, requester, 30)
 
     assert queries_for_report() == with_one
+
+
+# Strict filters of the report (SCRUM-98)
+
+
+def test_api_check_without_result_answers_400_under_check(client, reviewer, requester):
+    """REQ-FUNC-053, REQ-INT-012: `check` alone would be ignored, so it is a 400 with the error under `check`."""
+    make_request(reviewer.organization, requester)
+    client.force_login(reviewer)
+
+    response = client.get(API_URL, {"check": "vatValid"})
+
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["code"] == "INVALID_INPUT"
+    assert set(error["fields"]) == {"check"}
+
+
+@pytest.mark.parametrize("sort", ["foo", "received_at", "--name", "organization__name"])
+def test_api_unknown_sort_answers_400_under_sort(client, reviewer, requester, sort):
+    """REQ-FUNC-053, REQ-INT-012: an unknown sort key is a 400, not silently newest first."""
+    make_request(reviewer.organization, requester)
+    client.force_login(reviewer)
+
+    response = client.get(API_URL, {"sort": sort})
+
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["code"] == "INVALID_INPUT"
+    assert set(error["fields"]) == {"sort"}
+
+
+@pytest.mark.parametrize("sort", ["received", "-received", "vat", "-vat", "name", "-name", "user", "-user"])
+def test_api_accepts_every_documented_sort_key(client, reviewer, requester, sort):
+    """REQ-FUNC-053: every sort key the README documents is accepted and reported back."""
+    make_request(reviewer.organization, requester)
+    client.force_login(reviewer)
+
+    response = client.get(API_URL, {"sort": sort})
+
+    assert response.status_code == 200
+    assert response.json()["sort"] == sort
+
+
+@pytest.mark.parametrize(
+    ("params", "field"),
+    [({"check_name": "vatValid"}, "check_name"), ({"sort": "foo"}, "sort")],
+)
+def test_web_report_and_json_download_reject_the_same_input(client, reviewer, requester, params, field):
+    """REQ-FUNC-053, REQ-INT-012: the web report and its JSON download answer 400 for the same cases as the API."""
+    make_request(reviewer.organization, requester)
+    client.force_login(reviewer)
+
+    page = client.get(REPORT_URL, params)
+    download = client.get(REPORT_URL, {**params, "format": "json"})
+
+    assert page.status_code == 400
+    assert download.status_code == 400
+    assert set(download.json()["error"]["fields"]) == {field}
+
+
+def test_list_stays_lenient_and_links_a_valid_report(client, reviewer, requester):
+    """REQ-FUNC-052, REQ-FUNC-053: an old bookmark with an unknown sort still opens the list, and its report
+    links carry the order the list really used, so they never lead to a 400."""
+    make_request(reviewer.organization, requester)
+    client.force_login(reviewer)
+
+    response = client.get(reverse("check_list"), {"sort": "foo", "company_name": "muster"})
+
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert f'href="{REPORT_URL}?sort=-received&amp;company_name=muster"' in page
+    assert client.get(f"{REPORT_URL}?sort=-received&company_name=muster").status_code == 200

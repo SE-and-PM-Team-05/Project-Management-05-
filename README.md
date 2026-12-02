@@ -385,10 +385,10 @@ Returns every stored check request of your organization that matches the filters
 | `vatNumber` | Part of the VAT number; normalized like the check input (`atu 123` → `ATU123`) |
 | `companyName` | Part of the typed company name or of a name a source registered (`details.registeredName`), case-insensitive |
 | `requestedBy` | Part of the requesting user's name or email address |
-| `check`, `result` | Requests where at least one check has this result (`TRUE`, `FALSE`, `UNKNOWN`, `NOT_APPLICABLE`); with `check`, only that check counts |
-| `sort` | `received`, `vat`, `name` or `user`, with a leading `-` for descending; default `-received` (newest first) |
+| `check`, `result` | Requests where at least one check has this result (`TRUE`, `FALSE`, `UNKNOWN`, `NOT_APPLICABLE`); with `check`, only that check counts. `check` needs `result`: alone it is a 400 with the error under `check` |
+| `sort` | `received`, `vat`, `name` or `user`, with a leading `-` for descending; default `-received` (newest first). Any other value is a 400 with the error under `sort` |
 
-An unknown parameter or an invalid value gets **400 `INVALID_INPUT`** with the field errors under the parameter names. The answer holds `generatedAt`, `organization`, `scope`, the `filters` that were applied (normalized), `sort`, `count`, the `requests` (each in the shape of the `POST` response, with the `allChecksPassed` stored at the time) and the `disclaimer`. With `Accept: text/html` the same report comes as a printable page.
+An unknown parameter or an invalid value – including `check` without `result` and an unknown `sort` key – gets **400 `INVALID_INPUT`** with the field errors under the parameter names (SCRUM-98). The web report at `/checks/report` and its JSON download answer the same way; only the Checks page itself ignores an unknown `sort` (newest first), so old bookmarks still open it. The answer holds `generatedAt`, `organization`, `scope`, the `filters` that were applied (normalized), `sort`, `count`, the `requests` (each in the shape of the `POST` response, with the `allChecksPassed` stored at the time) and the `disclaimer`. With `Accept: text/html` the same report comes as a printable page.
 
 ```bash
 curl "https://<your-service>.onrender.com/api/v1/checks?from=2026-11-01&to=2026-11-30&result=UNKNOWN" \
