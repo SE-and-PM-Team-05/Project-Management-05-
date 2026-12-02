@@ -1,8 +1,8 @@
 """SCRUM-81, SCRUM-82: GISA adapter, active licenses with the responsible person (REQ-FUNC-036) and the
 requested licenses (REQ-FUNC-037). GISA is always mocked.
 
-The fixtures follow the service's XSDs (GisaPublicV2.svc?SingleWSDL). No real response has been recorded yet
-(SCRUM-84); the values are made up.
+The fixtures follow the service's XSDs (GisaPublicV2.svc?SingleWSDL) and the live answers recorded on 02.12.2026
+(SCRUM-84, docs/sources/gisa.md); their values are made up, except in the tests named "live".
 """
 
 import time
@@ -230,9 +230,18 @@ def test_req_func_036_not_in_gisa_is_false_without_matched_by():
 
 def test_req_func_036_hits_under_another_fn_are_unknown_not_false():
     """REQ-FUNC-036: GISA found licenses, but none under the FN as written here → UNKNOWN, never FALSE."""
-    result, post = run(BY_FN, search(("99999999", "0123456a", "Muster Bau GmbH", "1234", "Baumeister")))
+    result, post = run(BY_FN, search(("99999999", "654321b", "Muster Bau GmbH", "1234", "Baumeister")))
     assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
     assert post.call_count == 1
+
+
+@pytest.mark.parametrize("given", ["34160k", "034160k", "FN 34160 k"])
+def test_req_func_036_fn_with_or_without_leading_zero_is_the_same(given):
+    """REQ-FUNC-036: GISA writes the FN with a leading zero ("034160k", live answer); "34160k" is the same FN."""
+    hit = ("10323908", "034160k", "PORR Bau GmbH", "503", "Brunnenmeister")
+    result, _ = run(Partner(vat_number="ATU12345678", company_register_number=given), search(hit), details())
+    assert result.result == TRUE
+    assert result.details["matchedBy"] == "companyRegisterNumber"
 
 
 def test_req_func_036_license_marked_dormant_with_1_is_left_out():
@@ -506,3 +515,22 @@ def test_req_func_037_more_licenses_than_can_be_read_is_unknown_not_false():
     hits = [(str(10000000 + i), "123456a", "Muster Bau GmbH", "1234", "Baumeister") for i in range(MAX_DETAILS + 1)]
     result = required(with_codes(BY_FN, "9999"), search(*hits))
     assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
+
+
+# --- Live answers recorded with poc/poc_gisa.py (SCRUM-84) ---
+
+# SearchPersonJur for FN 88983h on 02.12.2026, as GISA sent it: no hits, and no Returncode at all.
+LIVE_SEARCH_WITHOUT_HITS = (
+    '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>'
+    '<SearchPersonJurResponse xmlns="http://gisa.wien.gv.at/public_svc/V2">'
+    '<SearchPersonJurResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance"><GewerbeListe xmlns=""/>'
+    "</SearchPersonJurResult></SearchPersonJurResponse></s:Body></s:Envelope>"
+)
+
+
+def test_req_func_036_live_answer_without_hits_and_without_returncode_is_false():
+    """REQ-FUNC-036: GISA's real answer to an FN it has no licenses for → FALSE, not GISA_ERROR."""
+    result, post = run(BY_FN, mock.Mock(status_code=200, content=LIVE_SEARCH_WITHOUT_HITS.encode()))
+    assert result.result == FALSE
+    assert result.details == {"licenses": []}
+    assert post.call_count == 1
