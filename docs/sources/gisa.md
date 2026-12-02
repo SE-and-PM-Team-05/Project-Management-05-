@@ -101,11 +101,35 @@ The interface is for checking single persons or businesses only; mass queries (e
 allowed. Quota per key and minute: 200 `GetGewerbeV2` calls. One check makes one search plus one call per
 license, so this is far from the limit.
 
-## Open points (to settle with the first live lookup, SCRUM-84)
+## Live lookup (SCRUM-84, 02.12.2026)
 
-- Namespace of the fields inside `input`: sent without a namespace, as the XSD that defines them has no target
-  namespace. If GISA ignores the fields, change `INPUT_NS` in `gisa.py`; the SoapUI examples on the BMWET
-  page show the exact form.
-- How GISA writes an FN in `Firmenbuchnummer` and `FBNummer` (now sent as `123456a`).
-- How GISA answers a search without hits (now expected: `Returncode` OK and no `Gewerbe`).
-- Replace the made-up values in `tests/test_checks_gisa.py` and in `register-result-details.md` with real ones.
+Run with the operator's key against the real service (`poc/poc_gisa.py`):
+
+| Request | Answer | Time |
+|---|---|---|
+| `SearchPersonJur`, FN `88983h` (STRABAG SE, a holding) | no licenses: empty `GewerbeListe`, no `Returncode` → FALSE | 0.5 s |
+| `SearchPersonJur`, name "PORR Bau GmbH" | about 55 licenses, every `FBNummer` written `034160k` | 0.9 s |
+| `SearchPersonJur`, FN `34160k` (without the leading zero) | the same licenses, `FBNummer` `034160k` | 0.9 s |
+| `GetGewerbeV2`, GISA numbers `10323908`, `10377925`, `10385029` | active licenses with codes `503`, `599999`, `4901`, wording, start date and a commercial manager | 0.55–0.83 s each |
+
+What this settled:
+
+- **Request format:** the fields inside `input` go without a namespace (`INPUT_NS = ""`); GISA reads them.
+- **No `Returncode` when all is well:** a real answer has no `Returncode` and no `MeldungListe`. Only a
+  `Returncode` other than `OK`, or a Meldung 300 (key), counts as GISA_ERROR / INVALID_API_KEY.
+- **FN:** GISA finds the company with or without leading zeros, but always writes `FBNummer` with them
+  (`034160k`: 6 digits, lowercase check letter, no space), like the Firmenbuch search (SCRUM-80). FNs are compared
+  without leading zeros (`same_fn`), so `34160k` and `034160k` are the same; SCRUM-99 makes all sources do this
+  the same way.
+- **License codes** (`GewerbeSchluessel`) are numbers written as text (`"503"`, `"4901"`), so a caller passes
+  e.g. `requiredLicenseCodes: ["503"]`.
+- **Timing:** a search up to 0.9 s and up to 0.83 s per license, so `MAX_DETAILS` stays 5 (about 5 s at most,
+  within the 8 s budget with room for one retry). A company with more licenses, like PORR Bau, is UNKNOWN when
+  checked by FN, with its licenses listed for a person to check.
+- The answer is UTF-8 (`gemäß`, `§`); a Windows terminal may show those characters wrongly, the data is fine.
+
+## Open points
+
+- SCRUM-99: compare FNs the same way in the Firmenbuch, GISA and BMF checks.
+- SCRUM-96: GISA runs after the Firmenbuch and uses the FN it found when none is given.
+- The API key expires one year after it was issued (see "API key" above).
