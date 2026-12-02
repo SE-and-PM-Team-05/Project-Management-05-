@@ -6,7 +6,7 @@ details keys: `docs/sources/register-result-details.md`.
 | | |
 |---|---|
 | **Owner** | Federal Ministry for Economy, Energy and Tourism (BMWET), run by the City of Vienna (SRS reference R9) |
-| **Checks** | `inBusinessLicenseRegister` (REQ-FUNC-036). `hasRequiredLicenses` (REQ-FUNC-037) follows in SCRUM-82 from the same licenses |
+| **Checks** | `inBusinessLicenseRegister` (REQ-FUNC-036) and `hasRequiredLicenses` (REQ-FUNC-037, from the same licenses, no further call) |
 | **Applies to** | Austrian partners (`ATU` VAT number or an FN given), as the other Austrian sources (REQ-FUNC-038) |
 | **Access** | Public interface V2, stage 2: live SOAP 1.1 call with an API key (operator credential, C8). Env var `GISA_API_KEY` |
 | **Endpoint** | `POST https://www.gisa.gv.at/gisa-svc-public/GisaPublicV2.svc/soap` (WSDL: `…/GisaPublicV2.svc?SingleWSDL`) |
@@ -46,6 +46,20 @@ are still left out (the search asks for current entries only).
 
 A name search can find several companies, so each license found by name also names its holder:
 `companyRegisterNumber` and `registeredName` (as in the Firmenbuch `candidates`).
+
+## `hasRequiredLicenses`
+
+Decided from the licenses of `inBusinessLicenseRegister`, without another call:
+
+| `inBusinessLicenseRegister` | `requiredLicenseCodes` in the request | `hasRequiredLicenses` |
+|---|---|---|
+| any | none | NOT_APPLICABLE, no `details` (even when GISA is down) |
+| TRUE or FALSE | given | TRUE if every code is among the active licenses' `licenseCode`, else FALSE; `missingLicenseCodes` names the others |
+| UNKNOWN | given | UNKNOWN with the same reason (and the same `error` for SOURCE_UNAVAILABLE); no other `details` |
+
+Codes are compared ignoring case and surrounding spaces and repeated as the caller sent them. A dormant or
+ended license counts as missing. UNKNOWN stays UNKNOWN, because a license GISA didn't show (a name match,
+more than `MAX_DETAILS` licenses, an FN written differently) can't be called missing.
 
 ## Response fields used
 
