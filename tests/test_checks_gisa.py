@@ -534,3 +534,13 @@ def test_req_func_036_live_answer_without_hits_and_without_returncode_is_false()
     assert result.result == FALSE
     assert result.details == {"licenses": []}
     assert post.call_count == 1
+
+
+@pytest.mark.parametrize(("code", "error"), [("1050", "GISA_ERROR"), ("300", "INVALID_API_KEY")])
+def test_req_int_013_meldung_without_returncode_is_unavailable_not_false(code, error):
+    """REQ-INT-013: an error Meldung without a Returncode → UNKNOWN / SOURCE_UNAVAILABLE, never FALSE."""
+    answer_with_meldung = LIVE_SEARCH_WITHOUT_HITS.replace(
+        "<GewerbeListe", f"<MeldungListe><Meldung><Code>{code}</Code></Meldung></MeldungListe><GewerbeListe"
+    )
+    result, _ = run(BY_FN, mock.Mock(status_code=200, content=answer_with_meldung.encode()))
+    assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": error})
