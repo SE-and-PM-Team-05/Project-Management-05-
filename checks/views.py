@@ -56,7 +56,7 @@ def create_check(request):
 
 
 def _create_check(request):
-    """POST /api/v1/checks: run the VIES checks for one partner and return the result (UC-04).
+    """POST /api/v1/checks: run all checks for one partner and return the result (UC-04).
 
     Authentication is a Bearer token (accounts.middleware.ApiTokenMiddleware) or the web session (REQ-INT-011).
     Every accepted request is stored as evidence before the response is sent (REQ-REL-004).
