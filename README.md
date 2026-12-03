@@ -433,7 +433,7 @@ Every user of an organization manages their own tokens; an Org Admin manages all
 
 ### Adding a data source
 
-Each source (VIES, BMF, HFU, later Firmenbuch and GISA) is one adapter behind a common interface, so a source is added or changed without touching the others (REQ-MAINT-003). Adding one touches only its own module, the registry, its tests and its integration note:
+Each source (VIES, BMF, HFU, Firmenbuch and GISA) is one adapter behind a common interface, so a source is added or changed without touching the others (REQ-MAINT-003). Adding one touches only its own module, the registry, its tests and its integration note:
 
 1. Write `checks/sources/<source>.py` with a subclass of `SourceAdapter` (`checks/sources/base.py`):
    - `source`: the name reported in every result, e.g. `"BMF"`; unique.

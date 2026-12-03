@@ -16,6 +16,8 @@ from django.utils.html import escape
 from accounts.models import Organization, User
 from checks.models import CheckRequest, CheckRequestResult, SyncLog
 from checks.sources.base import SourceAdapter
+from checks.sources.firmenbuch import FirmenbuchAdapter
+from checks.sources.gisa import GisaAdapter
 from checks.sources.vies import ViesAdapter
 from checks.views import DISCLAIMER
 
@@ -53,6 +55,24 @@ def hfu():
         return_value={"dienstgeber": False, "epu": False},
     ) as query:
         yield query
+
+
+@pytest.fixture(autouse=True)
+def registers():
+    """Firmenbuch and GISA find the partner; no test here calls the real registers."""
+
+    def found(check):
+        return lambda self, *args: self.result(check, "TRUE", timezone.now())
+
+    with (
+        mock.patch("checks.sources.firmenbuch.api_key", return_value="test-key"),
+        mock.patch("checks.sources.gisa.api_key", return_value="test-key"),
+        mock.patch.object(FirmenbuchAdapter, "_by_fn", found("inCompanyRegister")),
+        mock.patch.object(FirmenbuchAdapter, "_by_name", found("inCompanyRegister")),
+        mock.patch.object(GisaAdapter, "_by_fn", found("inBusinessLicenseRegister")),
+        mock.patch.object(GisaAdapter, "_by_name", found("inBusinessLicenseRegister")),
+    ):
+        yield
 
 
 def make_user(email="anna@beispielbau.at", org_name="Beispiel Bau GmbH", **roles):
@@ -115,6 +135,9 @@ def test_req_func_045_response_has_appendix_b_shape(api, vies):
         "nameMatchesVat",
         "listedAsFakeCompany",
         "onHfuList",
+        "inCompanyRegister",
+        "inBusinessLicenseRegister",
+        "hasRequiredLicenses",
     ]
 
 
@@ -347,6 +370,9 @@ def test_req_rel_004_check_is_stored_with_all_results(api, vies, request_user):
         ("nameMatchesVat", "TRUE"),
         ("listedAsFakeCompany", "UNKNOWN"),  # no list sync in this test
         ("onHfuList", "FALSE"),
+        ("inCompanyRegister", "TRUE"),
+        ("inBusinessLicenseRegister", "TRUE"),
+        ("hasRequiredLicenses", "NOT_APPLICABLE"),  # no license codes requested
     ]
     # The response is exactly what was stored.
     assert {**stored.to_json(), "disclaimer": body["disclaimer"]} == body
@@ -429,6 +455,9 @@ def test_req_func_050_all_evidence_fields_are_stored_for_an_unknown_request(api,
         ("nameMatchesVat", "UNKNOWN", "SOURCE_UNAVAILABLE", "VIES"),
         ("listedAsFakeCompany", "UNKNOWN", "SOURCE_UNAVAILABLE", "BMF"),
         ("onHfuList", "FALSE", "", "OEGK"),
+        ("inCompanyRegister", "TRUE", "", "Firmenbuch"),
+        ("inBusinessLicenseRegister", "TRUE", "", "GISA"),
+        ("hasRequiredLicenses", "FALSE", "", "GISA"),  # BAUMEISTER is not among the (mocked, empty) licenses
     ]
     assert all(r.data_timestamp for r in results)
     assert all(r.details == {"error": "NETWORK_ERROR"} for r in results if r.source == "VIES")
@@ -549,7 +578,7 @@ def test_req_func_041_each_check_creates_a_new_record(api, vies):
     second = post(api, VALID_INPUT).json()["requestId"]
     assert first != second
     assert CheckRequest.objects.count() == 2
-    assert CheckRequestResult.objects.count() == 8  # 4 checks per request: VIES (2), BMF, HFU
+    assert CheckRequestResult.objects.count() == 14  # 7 checks per request: VIES (2), BMF, HFU, Firmenbuch, GISA (2)
 
 
 @pytest.mark.parametrize("data", [{}, {"vatNumber": "ATU1", "companyName": "X"}])
@@ -627,7 +656,10 @@ def test_req_func_051_queryset_update_and_bulk_update_are_blocked(api, vies):
         "TRUE",
         "UNKNOWN",
         "FALSE",
-    ]  # vatValid, nameMatchesVat, listedAsFakeCompany (no sync), onHfuList
+        "TRUE",
+        "TRUE",
+        "NOT_APPLICABLE",
+    ]  # vatValid, nameMatchesVat, listedAsFakeCompany (no sync), onHfuList, the three register checks
 
 
 @pytest.mark.parametrize("model", [CheckRequest, CheckRequestResult])
@@ -683,7 +715,7 @@ def test_req_func_040_advancing_time_creates_no_new_result(api, vies):
 
     assert after == before
     assert CheckRequest.objects.count() == 1
-    assert CheckRequestResult.objects.count() == 4  # VIES (2), BMF, HFU
+    assert CheckRequestResult.objects.count() == 7  # VIES (2), BMF, HFU, Firmenbuch, GISA (2)
     assert vies.call_count == 1
 
 
