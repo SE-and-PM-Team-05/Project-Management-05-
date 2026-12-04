@@ -6,9 +6,12 @@ from django.views.generic import TemplateView
 from checks.listing import check_list
 from checks.report import check_report
 from checks.views import check_detail, check_form
+from monitoring.health import health
 
 
 def healthz(request):
+    """Liveness probe for Render and the uptime monitor (REQ-AVAIL-001): answers without touching the database, so
+    frequent calls don't keep Neon's free compute awake. The status of the database and sources is /api/v1/health."""
     return HttpResponse("ok", content_type="text/plain")
 
 
@@ -21,6 +24,7 @@ urlpatterns = [
     path("checks/new", check_form, name="check_form"),
     path("checks/report", check_report, name="check_report"),
     path("checks/<uuid:request_id>/", check_detail, name="check_detail"),
+    path("api/v1/health", health, name="api_health"),
     path("api/v1/", include("checks.urls")),
     path("api/v1/", include("accounts.api_urls")),
     path("", include("accounts.urls")),

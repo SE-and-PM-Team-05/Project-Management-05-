@@ -6,3 +6,5 @@ staticfiles/
 .pytest_cache/
 .ruff_cache/
 .idea/
+# Load-test tokens (docs/load-test.md); never commit them.
+tokens.txt

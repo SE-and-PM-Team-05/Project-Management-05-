@@ -18,3 +18,14 @@ def no_register_keys(monkeypatch):
     # Tests that need a key set their own.
     monkeypatch.delenv("FIRMENBUCH_API_KEY", raising=False)
     monkeypatch.delenv("GISA_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_alert_emails(settings):
+    # A developer's .env may set ALERT_EMAILS; tests that check alert emails set their own. The 5xx window is kept
+    # per process, so each test starts with an empty one (REQ-OBS-003).
+    from monitoring import alerts
+
+    settings.ALERT_EMAILS = []
+    alerts.error_rate_window.clear()
+    alerts._claimed.clear()
