@@ -1,14 +1,17 @@
-"""Runs all registered source adapters for one partner, in parallel and within the time budget.
+"""Runs all registered source adapters for one partner, in parallel where they can, each within its time budget.
 
 Only knows the SourceAdapter interface, so adding or changing a source never touches this module
-(REQ-MAINT-003).
+(REQ-MAINT-003). An adapter that needs another source's result names that source in `depends_on` and
+starts once it has answered, failed or run out of time; what the earlier source found reaches it through
+`pass_on` (SCRUM-96). All others start at once.
 """
 
+import dataclasses
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
-from .results import NOT_APPLICABLE, SOURCE_UNAVAILABLE, UNKNOWN, CheckResult, utc_now
+from .results import NOT_APPLICABLE, PASSED_ON, SOURCE_UNAVAILABLE, UNKNOWN, CheckResult, utc_now
 from .sources import ADAPTERS
 
 logger = logging.getLogger(__name__)
@@ -20,35 +23,85 @@ SOURCE_TIME_BUDGET = 8.0
 def run_checks(partner, adapters=None):
     """Return the results of all checks, in registry order.
 
-    Sources run in parallel and independently (REQ-FUNC-039): a source that fails, raises or is still
-    running when the budget is over only turns its own checks into UNKNOWN / SOURCE_UNAVAILABLE
-    (REQ-REL-001), and the caller always gets an answer within the budget.
+    Sources run in parallel unless one depends on another (REQ-FUNC-039): VIES first, then the Firmenbuch,
+    then BMF and GISA, while HFU runs alongside. Each source has its own budget from the moment it starts. A
+    source that fails, raises or is still running when its budget is over only turns its own checks into
+    UNKNOWN / SOURCE_UNAVAILABLE (REQ-REL-001), and the sources that depend on it still run with the data
+    they have.
     """
     adapters = ADAPTERS if adapters is None else adapters
-    deadline = time.monotonic() + SOURCE_TIME_BUDGET
     started_at = utc_now()
 
     applicable = [a for a in adapters if a.applies_to(partner)]
+    sources = {a.source for a in applicable}
+    # Waiting only makes sense for a source that runs at all.
+    needs = {a: {s for s in a.depends_on if s in sources} for a in applicable}
+    waiting = list(applicable)
+    running = {}  # adapter -> (future, deadline)
+    ended = set()  # sources that answered, failed or ran out of time
+    outcome = {}  # adapter -> its checked results, or None if it failed or overran
+    passed = {}  # source -> Partner fields it passes on
+
     executor = ThreadPoolExecutor(max_workers=max(len(applicable), 1), thread_name_prefix="source")
-    futures = {adapter: executor.submit(adapter.run, partner, deadline) for adapter in applicable}
-    wait(futures.values(), timeout=max(deadline - time.monotonic(), 0))
-    # Don't wait for a source that overran its budget; its thread ends on its own.
-    executor.shutdown(wait=False, cancel_futures=True)
+    try:
+        while waiting or running:
+            for adapter in [a for a in waiting if needs[a] <= ended]:
+                waiting.remove(adapter)
+                given = {}
+                for source in sorted(needs[adapter]):
+                    given |= passed.get(source, {})
+                deadline = time.monotonic() + SOURCE_TIME_BUDGET
+                future = executor.submit(adapter.run, dataclasses.replace(partner, **given), deadline)
+                running[adapter] = (future, deadline)
+            if not running:
+                break  # only possible with a dependency cycle, which the registry rejects
+            next_deadline = min(deadline for _, deadline in running.values())
+            wait(
+                [future for future, _ in running.values()],
+                timeout=max(next_deadline - time.monotonic(), 0),
+                return_when=FIRST_COMPLETED,
+            )
+            for adapter, (future, deadline) in list(running.items()):
+                if not future.done() and time.monotonic() < deadline:
+                    continue
+                del running[adapter]
+                ended.add(adapter.source)
+                outcome[adapter] = _finished(adapter, future, started_at)
+                if outcome[adapter] is not None:
+                    passed[adapter.source] = _passed_on(adapter, outcome[adapter])
+    finally:
+        # Don't wait for a source that overran its budget; its thread ends on its own.
+        executor.shutdown(wait=False, cancel_futures=True)
 
     results = []
     for adapter in adapters:
-        future = futures.get(adapter)
-        if future is None:
+        if adapter not in outcome:
             results += [CheckResult(name, NOT_APPLICABLE, adapter.source) for name in adapter.checks]
-        elif future.done() and future.exception() is None:
-            results += _checked(adapter, future.result(), started_at)
         else:
-            if future.done():
-                logger.error("Source %s failed", adapter.source, exc_info=future.exception())
-            else:
-                logger.warning("Source %s exceeded the %s s budget", adapter.source, SOURCE_TIME_BUDGET)
-            results += _unavailable(adapter, started_at)
+            results += outcome[adapter] or _unavailable(adapter, started_at)
     return results
+
+
+def _finished(adapter, future, started_at):
+    """The checked results of an adapter that answered; None if it raised or overran its budget."""
+    if future.done() and future.exception() is None:
+        return _checked(adapter, future.result(), started_at)
+    if future.done():
+        logger.error("Source %s failed", adapter.source, exc_info=future.exception())
+    else:
+        logger.warning("Source %s exceeded the %s s budget", adapter.source, SOURCE_TIME_BUDGET)
+    return None
+
+
+def _passed_on(adapter, results):
+    """The Partner fields an adapter passes on; a fault here costs only that, never the request."""
+    try:
+        given = adapter.pass_on(results) or {}
+        # Only the fields meant for it, so an adapter can never overwrite the caller's input.
+        return {key: value for key, value in given.items() if key in PASSED_ON and isinstance(value, str) and value}
+    except Exception:
+        logger.exception("Source %s could not pass on its result", adapter.source)
+        return {}
 
 
 def _unavailable(adapter, started_at):
