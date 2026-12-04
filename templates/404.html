@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{# Django's own 404 page has no footer; this one has the privacy notice and Impressum like every page (REQ-COMP-001). #}
+{% block title %}Page not found – BizPartnerCheck{% endblock %}
+{% block content %}
+<h1>Page not found</h1>
+<p>This page doesn't exist. <a href="{% url 'home' %}">Go to the home page</a>.</p>
+{% endblock %}

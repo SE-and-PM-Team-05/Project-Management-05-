@@ -34,7 +34,7 @@ UNKNOWN keeps its reason and is never shown as a pass or a fail (SRS 3.2.4).
 {% else %}
   <p class="no-print">
     <a href="{% url 'check_list' %}{% querystring format=None %}">{% translate "Back to the checks" %}</a> ·
-    <a href="#" onclick="window.print(); return false;">{% translate "Print" %}</a>
+    <a href="#" data-print>{% translate "Print" %}</a>
   </p>
   <dl>
     <dt>{% translate "Organization" %}</dt><dd>{{ report.organization }}</dd>

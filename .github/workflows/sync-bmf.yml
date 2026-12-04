@@ -41,9 +41,26 @@ jobs:
           # and logs nobody in, so any value works (tests/test_sync_workflow.py checks that the settings load).
           DJANGO_SECRET_KEY: sync-job-only-not-a-secret-serves-no-web-requests-0123456789
           KEYCLOAK_CLIENT_SECRET: sync-job-only-not-a-secret
+          # The second failed run in a row emails ALERT_EMAILS through Brevo (REQ-OBS-003; "Alerts" in
+          # docs/observability.md). Without these secrets the alert is only logged and stored under /admin/ → Alerts.
+          ALERT_EMAILS: ${{ secrets.ALERT_EMAILS }}
+          EMAIL_HOST: smtp-relay.brevo.com
+          EMAIL_PORT: "2525"
+          EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
+          EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
+          DEFAULT_FROM_EMAIL: ${{ secrets.DEFAULT_FROM_EMAIL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "::error::The DATABASE_URL secret is not set, so no sync ran. See 'Daily BMF sync' in README.md."
             exit 1
           fi
           python manage.py sync_bmf
+      - name: Delete expired sessions
+        # Expired web sessions (8 h without activity, REQ-SEC-006) hold a user ID until they are deleted; Django never
+        # deletes them on its own (docs/compliance.md, REQ-COMP-001). Runs even if the import failed.
+        if: always()
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DJANGO_SECRET_KEY: sync-job-only-not-a-secret-serves-no-web-requests-0123456789
+          KEYCLOAK_CLIENT_SECRET: sync-job-only-not-a-secret
+        run: python manage.py clearsessions

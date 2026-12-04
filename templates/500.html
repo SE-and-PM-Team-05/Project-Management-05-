@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{# Rendered without a request context, so base.html shows the logged-out menu; footer as on every page (REQ-COMP-001). #}
+{% block title %}Error – BizPartnerCheck{% endblock %}
+{% block content %}
+<h1>Something went wrong on our side</h1>
+<p>Please try again later. The team has been notified if the problem continues.</p>
+{% endblock %}

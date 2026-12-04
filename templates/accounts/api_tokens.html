@@ -18,7 +18,7 @@
   <section style="border: 2px solid #2e7d32; padding: .5rem 1rem; margin-bottom: 1.5rem;">
     <h2>Token “{{ new_token.name }}” created</h2>
     <p><strong>Copy it now. It is shown only this once and cannot be displayed again.</strong></p>
-    <input type="text" id="new-token-value" aria-label="New token value" readonly onclick="this.select()" value="{{ new_value }}">
+    <input type="text" id="new-token-value" aria-label="New token value" readonly data-select-on-click value="{{ new_value }}">
   </section>
 {% endif %}
 
@@ -57,7 +57,7 @@
           {% if not token.revoked_at %}
             <form method="post" action="{% url 'revoke_api_token' token.id %}">
               {% csrf_token %}
-              <button type="submit" style="margin:0" onclick="return confirm('Revoke this token? Software that uses it stops working immediately.');">Revoke</button>
+              <button type="submit" style="margin:0" data-confirm="Revoke this token? Software that uses it stops working immediately.">Revoke</button>
             </form>
           {% endif %}
         </td>

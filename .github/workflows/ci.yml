@@ -22,6 +22,8 @@ jobs:
       DJANGO_SECRET_KEY: ci-only-not-a-secret-just-long-enough-for-django-deploy-checks-0123456789
       DJANGO_ALLOWED_HOSTS: localhost
       KEYCLOAK_CLIENT_SECRET: ci-only-not-a-secret
+      # `check --deploy` warns without it (legal/checks.py, REQ-COMP-001).
+      CONTACT_EMAIL: ci@example.invalid
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

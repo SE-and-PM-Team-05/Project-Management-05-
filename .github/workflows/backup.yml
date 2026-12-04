@@ -1,0 +1,101 @@
+name: Daily backup
+
+# Daily backup of the production database, kept 7 days, and a test restore of every backup (REQ-AVAIL-003).
+# Neon's own instant restore reaches back only 6 hours on the Free plan; with the Launch plan its history window
+# can be set to 7 days and this workflow becomes a second, independent copy (docs/operations.md).
+# The dump holds customer data and the repository is public, so it is encrypted before it leaves the runner: GitHub
+# stores only the encrypted file, and only the team has the passphrase.
+# Setup: repository secrets BACKUP_DATABASE_URL (Neon's direct connection string, not -pooler) and BACKUP_PASSPHRASE.
+
+on:
+  schedule:
+    # Daily at 02:47 UTC, before the BMF sync at 03:17.
+    - cron: "47 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Dump the database
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          if [ -z "$BACKUP_DATABASE_URL" ]; then
+            echo "::error::The BACKUP_DATABASE_URL secret is not set. See docs/operations.md."
+            exit 1
+          fi
+          # pg_dump from the PostgreSQL 18 image: it must be at least as new as the server.
+          docker run --rm -e BACKUP_DATABASE_URL postgres:18 \
+            sh -c 'pg_dump --format=custom --no-owner --no-privileges "$BACKUP_DATABASE_URL"' > backup.dump
+          test -s backup.dump
+          ls -l backup.dump
+      - name: Encrypt the dump
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::The BACKUP_PASSPHRASE secret is not set. See docs/operations.md."
+            exit 1
+          fi
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output backup.dump.gpg backup.dump
+          rm backup.dump
+      - uses: actions/upload-artifact@v4
+        with:
+          name: database-backup
+          path: backup.dump.gpg
+          # 7 days (REQ-AVAIL-003): after that GitHub deletes it, so deleted data leaves the backups too (REQ-COMP-002).
+          retention-days: 7
+          if-no-files-found: error
+
+  # Restores the backup just made into an empty PostgreSQL and checks it with the app (REQ-AVAIL-003: a backup that
+  # was never restored is not known to work). Prints only row counts.
+  restore-test:
+    needs: backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: restored
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/restored
+      # The settings refuse to load without these when debug is off; the check serves no requests.
+      DJANGO_SECRET_KEY: restore-test-only-not-a-secret-serves-no-web-requests-0123456789
+      KEYCLOAK_CLIENT_SECRET: restore-test-only-not-a-secret
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: database-backup
+      - name: Decrypt and restore
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 \
+            --decrypt --output backup.dump backup.dump.gpg
+          docker run --rm --network host -v "$PWD:/backup" postgres:18 \
+            pg_restore --no-owner --no-privileges --exit-on-error --dbname "$DATABASE_URL" /backup/backup.dump
+          rm backup.dump
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Check the restored database
+        run: python manage.py verify_restore

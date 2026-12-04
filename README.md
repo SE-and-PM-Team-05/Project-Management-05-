@@ -16,6 +16,10 @@ Organizations can register (**SCRUM-21**). The organization's own VAT number is 
 
 Review Users and Org Admins see their organization's stored checks on the **Checks** page (`/checks/`), filtered by date range (UTC days, both inclusive), VAT number, company name (the typed one or the name VIES registered, so checks started with only a VAT number are found too), requesting user and result (any check, or one chosen check), sorted by clicking a column header and paged 50 at a time (**SCRUM-89**, REQ-FUNC-052). The request ID opens the detail page (`/checks/<id>/`) with every stored field and who made the request (**SCRUM-90**, REQ-FUNC-054). The filtered list can be exported as one report, as a printable page or JSON, also through `GET /api/v1/checks` (**SCRUM-91**, REQ-FUNC-053, see [API](#api)). Request Users see only the checks they started themselves – on the **Checks** page (titled "My checks"), in the report, on the detail page and through `GET /api/v1/checks` and `GET /api/v1/checks/{id}` (**SCRUM-92**, REQ-FUNC-055).
 
+For the operator, every log line is JSON with a request ID (returned as `X-Request-Id`) and the organization ID, and secrets are removed (REQ-OBS-001). `GET /api/v1/health` shows the database and each source with success and timeout counts of the last 24 h (REQ-OBS-002). Two failed syncs in a row, or more than 5 % 5xx answers in 15 minutes, email the team (REQ-OBS-003). An external monitor watches uptime (REQ-AVAIL-001). Setup and retention: [docs/observability.md](docs/observability.md). The load tests for REQ-PERF-001 and REQ-PERF-004 are in `loadtest/` ([docs/load-test.md](docs/load-test.md)), and the capacity analysis for 20,000 organizations is [docs/capacity.md](docs/capacity.md) (REQ-PERF-005).
+
+For security, privacy and recovery (**SCRUM-38**): the app was reviewed against the OWASP Top 10:2025 with no open high findings ([docs/security/owasp-top-10.md](docs/security/owasp-top-10.md), REQ-SEC-008). Pages send a Content-Security-Policy that allows no inline scripts, and Dependabot proposes dependency updates. Every page links the privacy notice (`/privacy/`) and the Impressum (`/imprint/`), and the data inventory, EU hosting and email list are in [docs/compliance.md](docs/compliance.md) (REQ-COMP-001, 005, 006). The database is backed up daily, encrypted, kept 7 days and test-restored automatically. Deploys and rollbacks run without downtime ([docs/operations.md](docs/operations.md), REQ-AVAIL-002, 003).
+
 ## Run it locally
 
 You need Python 3.14, PostgreSQL and git.
@@ -134,7 +138,12 @@ Then put `KEYCLOAK_CLIENT_SECRET=local-dev-secret` in your `.env`. Locally there
 | `EMAIL_PORT` | no | `587` | SMTP port (STARTTLS). |
 | `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | with `EMAIL_HOST` | – | SMTP login. |
 | `DEFAULT_FROM_EMAIL` | no | `BizPartnerCheck <noreply@localhost>` | Sender of outgoing emails. |
-| `DJANGO_LOG_LEVEL` | no | `INFO` | Log level. |
+| `DJANGO_LOG_LEVEL` | no | `INFO` | Log level. Log lines are always JSON (REQ-OBS-001, [docs/observability.md](docs/observability.md)). |
+| `ALERT_EMAILS` | no | – | Comma-separated addresses that get alert emails (REQ-OBS-003). If empty, alerts are only logged and listed under `/admin/` → Alerts. |
+| `WEB_CONCURRENCY` | no | `2` | gunicorn processes (`gunicorn.conf.py`; gunicorn reads it from the environment, not from `.env`). `4` on a 2 GB instance for the load targets during a source outage ([docs/capacity.md](docs/capacity.md)). |
+| `GUNICORN_THREADS` | no | `8` | Threads per gunicorn process; each serves one request at a time. |
+| `CONTACT_EMAIL` | in production | – | Contact address in the Impressum and the privacy notice (REQ-COMP-001). `check --deploy` warns without it. |
+| `OPERATOR_NAME` / `OPERATOR_ADDRESS` | no | the team, c/o IMC Krems | Operator shown in the Impressum and the privacy notice; write line breaks in the address as `\n`. To be confirmed by the customer (OD-09). |
 | `KEYCLOAK_REALM_URL` | no | `http://localhost:8080/realms/bizpartnercheck` | The Keycloak realm users log in through. |
 | `KEYCLOAK_CLIENT_ID` | no | `bizpartnercheck` | Client ID of the app in that realm. |
 | `KEYCLOAK_CLIENT_SECRET` | when debug is off | – | Secret of the `bizpartnercheck` client; the same value Keycloak got as `KEYCLOAK_CLIENT_SECRET` when it imported the realm. |
@@ -221,6 +230,10 @@ A push to `main` deploys only after CI is green: the `deploy` job in `.github/wo
    | `DEFAULT_FROM_EMAIL` | The verified sender, e.g. `BizPartnerCheck <noreply@your-domain>` |
    | `KEYCLOAK_REALM_URL` | `https://<your-keycloak-service>.onrender.com/realms/bizpartnercheck` (step 7) |
    | `KEYCLOAK_CLIENT_SECRET` | The same random string as in the Keycloak service (step 7). Without it the app refuses to start. |
+   | `ALERT_EMAILS` | The team's addresses for alerts, comma-separated (REQ-OBS-003) |
+   | `CONTACT_EMAIL` | The team's contact address for the Impressum and the privacy notice (REQ-COMP-001) |
+
+   The Start Command stays as it is: gunicorn reads `gunicorn.conf.py` (2 processes × 8 threads, JSON logs) on its own.
 
    Render reads the Python version from `.python-version`; if the build log shows a different version, also set `PYTHON_VERSION` to the full 3.14 version.
 4. **Deploy hook:** Render → the service → Settings → Deploy Hook → copy the URL. In GitHub: repository Settings → Secrets and variables → Actions → New repository secret named `RENDER_DEPLOY_HOOK_URL` with that URL. Without it the `deploy` job only prints a warning.
@@ -257,6 +270,14 @@ A push to `main` deploys only after CI is green: the `deploy` job in `.github/wo
    4. **Deploy**, then open `https://<name>.onrender.com/admin/`, log in with the bootstrap admin and switch to the `bizpartnercheck` realm. Under **Realm settings → Email**, enter the Brevo SMTP settings from step 2 (host `smtp-relay.brevo.com`, port `2525`, StartTLS on, the SMTP login and key, and the verified sender as *From*), so Keycloak can send verification and password reset emails.
    5. **App:** in the app service from step 3, set `KEYCLOAK_REALM_URL` and `KEYCLOAK_CLIENT_SECRET` (table above) and deploy it. Test it: open the app, click Register, sign up, open the verification email, and register an organization.
 8. **Daily BMF sync** (SCRUM-64): in GitHub, add a repository secret named `DATABASE_URL` with the Neon connection string from step 1 (Settings → Secrets and variables → Actions). Deploy the app first (step 5), so its migrations, including `checks.0002` with the fake-company list and the sync log, are applied on Neon: without those tables the sync crashes before it can write a sync log row. Then start the first import by hand: Actions → **Daily BMF sync** → Run workflow, and check that the run is green and `/admin/` → Sync logs shows a `success` row. Until it has run once, the fake-company check answers `UNKNOWN`.
+9. **Monitoring** (REQ-OBS-001, REQ-OBS-003, REQ-AVAIL-001), details in [docs/observability.md](docs/observability.md):
+   - GitHub organization → Settings → Actions → General → *Artifact and log retention*: `30` days (default 90; REQ-OBS-001 allows at most 30). Render keeps logs for 7 days on the Hobby plan.
+   - Repository secrets `ALERT_EMAILS`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` and `DEFAULT_FROM_EMAIL` (the Brevo values from step 2), so a second failed sync in a row emails the team.
+   - UptimeRobot (free): an HTTP(s) monitor on `https://<your-service>.onrender.com/healthz` every 5 minutes, alerting the team, plus a status page. Use `/healthz`, not `/api/v1/health`: a check that touched the database every 5 minutes would use up Neon's free compute. The monitor also keeps the free Render service awake around the clock, which uses about 730 of the workspace's 750 free hours, so Keycloak can't run on a free instance in the same workspace (OD-10).
+
+10. **Backups and security** (REQ-AVAIL-003, REQ-SEC-008), details in [docs/operations.md](docs/operations.md):
+   - Repository secrets `BACKUP_DATABASE_URL` (Neon's direct connection string, without `-pooler`) and `BACKUP_PASSPHRASE` (a new random string; keep it in the team's password manager, because without it no backup can be restored). Then Actions → **Daily backup** → Run workflow; both jobs must be green. That run is the first test restore.
+   - Settings → Code security: switch on Dependabot alerts and Dependabot security updates.
 
 ### Daily BMF sync
 
@@ -431,6 +452,16 @@ Every user of an organization manages their own tokens; an Org Admin manages all
 - Deactivating a user revokes all their tokens; reactivating does not bring them back. Deleting a user deletes their tokens (REQ-FUNC-023).
 - Errors use the same format and codes as `/api/v1/checks` (including 401 `INVALID_TOKEN` and 429), plus `404 NOT_FOUND` for a token of another user (unless you are Org Admin) or of another organization (REQ-FUNC-013). Creating a token for another user without the Org Admin role is `403 PERMISSION_DENIED`; the Super Admin has no organization and gets 403.
 
+### `GET /api/v1/health` – status of the database and the sources
+
+Public: no token, no login (REQ-INT-011). It answers `200` with `status` `ok` or `degraded` (a source is failing, has no API key, or its synced list is over 48 h old), or `503` with `down` if the database can't be reached. For each registered source it lists its status, its last call and the calls of the last 24 h: successes, timeouts, errors and calls without an API key. The BMF list also shows its sync log. The sources are not called, and the counts come from the stored checks (REQ-OBS-002). Field reference: [docs/observability.md](docs/observability.md#health-endpoint-req-obs-002).
+
+```bash
+curl https://<your-service>.onrender.com/api/v1/health
+```
+
+`/healthz` stays the liveness probe for Render and the uptime monitor. It answers `ok` without touching the database.
+
 ### Adding a data source
 
 Each source (VIES, BMF, HFU, Firmenbuch and GISA) is one adapter behind a common interface, so a source is added or changed without touching the others (REQ-MAINT-003). Adding one touches only its own module, the registry, its tests and its integration note:
@@ -500,6 +531,8 @@ A work item is done when:
 - [ ] Every new test names the SRS requirement ID(s) it verifies in its docstring (see [Test names and SRS requirement IDs](#test-names-and-srs-requirement-ids))
 - [ ] Every database query is scoped to the user's organization, with a test that a user of organization A gets 404 on organization B's data (REQ-FUNC-013)
 - [ ] No secrets, API keys or personal data are committed
+- [ ] A migration keeps the running version working: no renamed or dropped columns in the same deploy as the code change (expand, then contract; [docs/operations.md](docs/operations.md), REQ-AVAIL-002)
+- [ ] A new model field has a row in the data inventory ([docs/compliance.md](docs/compliance.md), REQ-COMP-001)
 - [ ] Documentation (this README, AGENTS.md, API reference) is updated if behaviour or setup changed
 - [ ] The Jira work item links to the merged pull request (via its key) and is moved to Done
 

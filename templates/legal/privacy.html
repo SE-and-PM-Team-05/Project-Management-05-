@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% comment %}
+REQ-COMP-001: privacy notice (GDPR Art. 13 and 14). Keep it in step with docs/compliance.md, which lists every stored
+field and every service that processes data; change both in the same pull request. The legal wording is reviewed by
+the customer (SRS OD-09).
+{% endcomment %}
+{% block title %}Privacy notice – BizPartnerCheck{% endblock %}
+{% block content %}
+<h1>Privacy notice</h1>
+
+<h2>Who is responsible</h2>
+<p>{{ operator.name }}<br>{{ operator.address|linebreaksbr }}<br>
+{% if operator.email %}Email: <a href="mailto:{{ operator.email }}">{{ operator.email }}</a>{% endif %}</p>
+<p>BizPartnerCheck is a student project of the course Practical Projects 2026/27. It runs due-diligence checks on
+business partners for registered organizations and stores each check as evidence.</p>
+
+<h2>What we store and why</h2>
+<ul>
+  <li><strong>Your account:</strong> email address, first and last name, the organization you belong to and your
+    roles. We need them to let you log in and to show who started a check (GDPR Art. 6(1)(b), contract). Your password
+    is stored only by our login service (Keycloak), as a salted hash.</li>
+  <li><strong>Your organization:</strong> name, address, VAT number and the time the terms of use were accepted
+    (Art. 6(1)(b)). The VAT number is sent to the EU's VIES service when your organization registers and with every
+    check.</li>
+  <li><strong>Checks:</strong> what your organization enters about a business partner (VAT number and, if given,
+    company name, company register number, address, required licenses, your reference) and what the official sources
+    answered, including the name of the person responsible for a trade license when GISA returns one. A check is
+    stored so your organization can prove that it checked its partner (Art. 6(1)(f), legitimate interest in proving
+    due diligence; for the organization, also Art. 6(1)(c) where the law requires the check).</li>
+  <li><strong>API tokens:</strong> name, the first 8 characters and a hash of each token, never the token itself.</li>
+  <li><strong>Security and operation:</strong> failed logins to the admin site (email address, number, time), and
+    log lines with the time, the page or API endpoint, the result and your organization's internal number. The app's
+    logs contain no names, email addresses, IP addresses, passwords or tokens. The login service logs failed logins
+    with the email address and IP address, so it can block password-guessing attacks (Art. 6(1)(f), keeping the
+    service secure and running).</li>
+</ul>
+<p>We don't use analytics, advertising or tracking. The only cookies are the session cookie that keeps you logged in
+and the CSRF cookie that protects forms; both are technically necessary.</p>
+
+<h2>Who processes the data</h2>
+<table>
+  <thead><tr><th>Service</th><th>What for</th><th>Where the data is</th></tr></thead>
+  <tbody>
+    <tr><td>Render Services, Inc.</td><td>runs the app and the login service (Keycloak)</td><td>Frankfurt, Germany (EU)</td></tr>
+    <tr><td>Neon</td><td>database</td><td>EU region</td></tr>
+    <tr><td>Sendinblue SAS (Brevo)</td><td>sends invitation, verification and password reset emails</td><td>EU</td></tr>
+    <tr><td>GitHub, Inc.</td><td>keeps the daily database backup, encrypted with a key only the team holds, for 7 days</td><td>USA; encrypted before it leaves the EU</td></tr>
+  </tbody>
+</table>
+<p>To answer a check, the partner's VAT number and, depending on the check, its name or company register number are
+sent to the official sources: VIES (European Commission), the Austrian Federal Ministry of Finance's list of sham
+companies (stored by us daily), the ÖGK's HFU list, the Austrian company register (Firmenbuch, Federal Ministry of
+Justice) and the trade register GISA. Your organization's VAT number is sent to VIES and the HFU service as the
+requester.</p>
+
+<h2>How long we keep it</h2>
+<ul>
+  <li>Accounts, until the account is deleted; organizations, until the organization is deleted.</li>
+  <li>Checks, until your organization deletes them. When a user is deleted, the checks they started keep their name
+    as evidence.</li>
+  <li>Logs, at most 30 days; backups, 7 days. Deleted data disappears from the backups after these 7 days.</li>
+</ul>
+
+<h2>Your rights</h2>
+<p>You may ask for access to your data, its correction or deletion, restriction of its processing and a copy in a
+common format, and you may object to processing based on legitimate interest (GDPR Art. 15–21). Write to the address
+above. You may also complain to the Austrian Data Protection Authority (Datenschutzbehörde,
+<a href="https://www.dsb.gv.at">dsb.gv.at</a>).</p>
+
+<p><a href="{% url 'imprint' %}">Impressum</a> · <a href="{% url 'terms' %}">Terms of use</a></p>
+{% endblock %}

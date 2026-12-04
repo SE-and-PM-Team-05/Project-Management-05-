@@ -1,9 +1,11 @@
-{% load i18n %}<!doctype html>
+{% load i18n static %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}BizPartnerCheck{% endblock %}</title>
+  {# The only script: inline scripts are forbidden by the Content-Security-Policy (config/security.py). #}
+  <script src="{% static 'js/app.js' %}" defer></script>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
@@ -37,6 +39,9 @@
   <main>{% block content %}{% endblock %}</main>
   {# REQ-FUNC-048 on every HTML page; same text as checks.views.DISCLAIMER; tests/test_setup.py fails if the page doesn't contain it. #}
   <footer>{% translate "Informational only; source data is not guaranteed complete or current. BizPartnerCheck carries no liability; the contracting decision remains with the customer." %}
-    <a href="{% url 'terms' %}">Terms of use</a></footer>
+    {# REQ-COMP-001: privacy notice and Impressum on every page; tests/test_legal_pages.py checks this. #}
+    <a href="{% url 'terms' %}">{% translate "Terms of use" %}</a> ·
+    <a href="{% url 'privacy' %}">{% translate "Privacy notice" %}</a> ·
+    <a href="{% url 'imprint' %}">{% translate "Impressum" %}</a></footer>
 </body>
 </html>

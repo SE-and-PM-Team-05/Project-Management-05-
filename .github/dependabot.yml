@@ -1,0 +1,18 @@
+# Weekly pull requests for outdated or vulnerable dependencies (REQ-SEC-008, OWASP A03:2025 Software Supply Chain
+# Failures; docs/security/owasp-top-10.md). Security updates also need "Dependabot alerts" and "Dependabot security
+# updates" switched on under Settings → Code security. Each pull request runs CI like any other; review it like code.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: "/keycloak"
+    schedule:
+      interval: weekly

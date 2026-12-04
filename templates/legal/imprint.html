@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% comment %}
+REQ-COMP-001: Impressum (Austrian E-Commerce Act § 5 ECG, Media Act § 25 MedienG). The operator's details come from
+OPERATOR_NAME, OPERATOR_ADDRESS and CONTACT_EMAIL (legal/views.py). Wording reviewed by the customer (SRS OD-09).
+{% endcomment %}
+{% block title %}Impressum – BizPartnerCheck{% endblock %}
+{% block content %}
+<h1>Impressum</h1>
+<p>Information under § 5 E-Commerce-Gesetz and disclosure under § 25 Mediengesetz.</p>
+
+<h2>Operator and owner of this website</h2>
+<p>{{ operator.name }}<br>{{ operator.address|linebreaksbr }}</p>
+{% if operator.email %}<p>Email: <a href="mailto:{{ operator.email }}">{{ operator.email }}</a></p>{% endif %}
+
+<h2>Purpose</h2>
+<p>BizPartnerCheck is a student project of the course Practical Projects 2026/27 (Project Management and Software
+Engineering). It automates due-diligence checks on business partners for Austrian construction companies. It is not a
+commercial service.</p>
+
+<h2>No liability</h2>
+<p>Results come from public sources and are informational only; they are not guaranteed complete or current, and the
+decision to contract a partner remains with the customer. See the <a href="{% url 'terms' %}">terms of use</a>.</p>
+
+<p><a href="{% url 'privacy' %}">Privacy notice</a></p>
+{% endblock %}
