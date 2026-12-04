@@ -313,7 +313,7 @@ Request body:
 |---|---|---|---|
 | `vatNumber` | yes | `"ATU 123 456 78"` | Any EU VAT number with its country prefix (Greece: `EL`). Spaces, dots and dashes are removed, letters upper-cased, then the format is checked per country (`accounts/validators.py`). |
 | `companyName` | no | `"Muster Bau GmbH"` | If given, compared with the name registered in VIES. If left out (or blank), `nameMatchesVat` is `NOT_APPLICABLE` but still reports the registered name in `details.registeredName`, and the fake-company check matches by VAT number and FN only (**SCRUM-93**). |
-| `companyRegisterNumber` | no | `"123456a"` | Austrian FN: up to 6 digits and a check letter. |
+| `companyRegisterNumber` | no | `"123456a"` | Austrian FN: up to 6 digits and a check letter. Leading zeros don't count (`088983h` is the same FN as `88983h`, SCRUM-99). The last letter is a check letter calculated from the digits: if it doesn't fit, the Firmenbuch rejects the FN as invalid, and `inCompanyRegister` is FALSE ("not registered"), as for an FN that doesn't exist. |
 | `address`, `reference` | no | `"PO-4711"` | Free text; `reference` is your own reference and is echoed back. |
 | `requiredLicenseCodes` | no | `["…"]` | List of strings; used once the GISA check exists. |
 

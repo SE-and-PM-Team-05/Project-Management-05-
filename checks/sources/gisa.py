@@ -190,15 +190,6 @@ def parse_search(result):
     return [hit for hit in hits if hit["gisaNumber"]]
 
 
-def same_fn(a, b):
-    """Whether two FNs are the same: GISA writes "034160k", the input may be "34160k" (live answers, SCRUM-84).
-
-    Leading zeros don't count, as in the Firmenbuch adapter (register_fn); SCRUM-99 makes all sources compare
-    FNs the same way.
-    """
-    return normalize_fn(a).lstrip("0") == normalize_fn(b).lstrip("0")
-
-
 def _date(value):
     """The date part of an xs:dateTime such as "2019-05-02T00:00:00"."""
     return value[:10]
@@ -330,7 +321,7 @@ class GisaAdapter(SourceAdapter):
             # Not in GISA at all: FALSE, `licenses` empty and no `matchedBy` (register-result-details.md).
             return self.result(CHECK, FALSE, queried_at, details={"licenses": []})
         # Keep only licenses of this FN, in case GISA's search is not exact.
-        hits = [h for h in found if not h["companyRegisterNumber"] or same_fn(h["companyRegisterNumber"], fn)]
+        hits = [h for h in found if not h["companyRegisterNumber"] or h["companyRegisterNumber"] == fn]
         if not hits:
             # GISA found licenses, but none under this FN (e.g. one with a court suffix or a typo in its answer),
             # so this is never FALSE.
