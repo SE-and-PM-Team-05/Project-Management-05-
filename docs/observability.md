@@ -67,11 +67,11 @@ The sources are **not called** by the endpoint. A public URL that queried VIES o
 | Alert | When | Sent by | At most |
 |---|---|---|---|
 | `BMF sync failed twice in a row` | the second failed run in a row, and every further failed run until one succeeds | the sync job (`checks/sync.py`), in GitHub Actions | once a day |
-| `N of M requests ended with 5xx in the last 15 minutes` | a 5xx answer brings the share of 5xx in the last 15 minutes above 5 % | the app (`monitoring/alerts.py`) | once an hour |
+| `N of M requests ended with 5xx in the last 15 minutes` | a 5xx answer brings the share of 5xx in the last 15 minutes above 5 %, with at least 20 requests in that window | the app (`monitoring/alerts.py`) | once an hour |
 
 Every alert is sent by email to `ALERT_EMAILS`, written to the log at level ERROR (`"message": "Alert: …"`, field `alert`) and stored under `/admin/` → **Alerts**. The stored row is what keeps the same alert from going out twice, also when several processes notice it together.
 
-How the 5xx share is counted: each app process counts its own answers per minute in memory (not `/healthz` or static files). That costs no database write per request, and it still works when the database is down, which is when 5xx answers are most likely. If the database is down, the alert can't be stored, so each process remembers what it has sent. There is no minimum number of requests: with little traffic, a single 500 among 10 requests is above 5 % and raises the alert, which for this service is what we want.
+How the 5xx share is counted: each app process counts its own answers per minute in memory (not `/healthz` or static files). That costs no database write per request, and it still works when the database is down, which is when 5xx answers are most likely. If the database is down, the alert can't be stored, so each process remembers what it has sent. The share is only judged once the window holds at least 20 requests (`ERROR_RATE_MIN_REQUESTS`). Without that minimum, a single 500 at night would be "1 of 1, 100 %" and send an email. The price: with fewer than 20 requests in 15 minutes, even a database outage raises no 5xx alert. At that traffic few users are affected, and the next busy quarter-hour raises it.
 
 ### Setup
 

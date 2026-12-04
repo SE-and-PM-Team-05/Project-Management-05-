@@ -2,8 +2,8 @@
 
 Two triggers:
 - a list sync fails twice in a row (checks/sync.py calls `notify` after each failed run);
-- more than 5 % of the requests of the last 15 minutes ended with a 5xx status (`record_response`, called for every
-  request by monitoring.middleware.RequestLogMiddleware).
+- more than 5 % of the requests of the last 15 minutes ended with a 5xx status, counted once the window holds at
+  least 20 requests (`record_response`, called for every request by monitoring.middleware.RequestLogMiddleware).
 
 Every alert is also written to the log at level ERROR and stored as an Alert row, which keeps the same alert from
 going out more than once per period, also when several app processes notice it at the same time.
@@ -27,6 +27,9 @@ logger = logging.getLogger(__name__)
 ERROR_RATE = "error_rate"
 ERROR_RATE_THRESHOLD = 0.05  # more than 5 % (REQ-OBS-003)
 ERROR_RATE_WINDOW = timedelta(minutes=15)
+# Below this many requests in the window a single 5xx would already be "more than 5 %" (1 of 1 at night), so the
+# share is only judged from 20 requests on (review of SCRUM-37).
+ERROR_RATE_MIN_REQUESTS = 20
 # The same alert goes out at most once per period; a failing sync (daily) at most once per day.
 DEFAULT_PERIOD = timedelta(hours=1)
 
@@ -112,12 +115,13 @@ error_rate_window = ErrorRateWindow()
 
 
 def record_response(status_code, now=None):
-    """Count one answer and raise the alert if more than 5 % of the last 15 minutes were 5xx. Never raises."""
+    """Count one answer and raise the alert if, with at least 20 requests in the last 15 minutes, more than 5 % of
+    them were 5xx. Never raises."""
     try:
         server_error = status_code >= 500
         total, errors = error_rate_window.add(server_error, time.time() if now is None else now)
         # Only a new 5xx can push the rate over the threshold, so nothing more happens for other answers.
-        if server_error and errors > total * ERROR_RATE_THRESHOLD:
+        if server_error and total >= ERROR_RATE_MIN_REQUESTS and errors > total * ERROR_RATE_THRESHOLD:
             notify(
                 ERROR_RATE,
                 f"{errors} of {total} requests ended with 5xx in the last 15 minutes",

@@ -125,6 +125,16 @@ def test_exactly_5_percent_is_no_alert(team):
 
 
 @pytest.mark.django_db
+def test_too_few_requests_are_no_alert(team):
+    """REQ-OBS-003: a single 5xx at night (1 of 1, 100 %) is not a trend; the share counts from 20 requests on."""
+    answer(500, 19)
+    assert mail.outbox == []
+
+    answer(500, 1)  # the 20th request
+    assert len(mail.outbox) == 1
+
+
+@pytest.mark.django_db
 def test_client_errors_and_429_do_not_count(team):
     """REQ-OBS-003: only 5xx are server errors; refused (429) or invalid (400) requests are normal."""
     answer(429, 50)
@@ -136,7 +146,7 @@ def test_client_errors_and_429_do_not_count(team):
 @pytest.mark.django_db
 def test_errors_older_than_15_minutes_are_forgotten(team):
     """REQ-OBS-003: the window slides; a burst of errors 16 minutes ago doesn't count any more."""
-    answer(500, 3, at=T0)  # 3 of 3 = 100 %: this alerts
+    answer(500, 20, at=T0)  # 20 of 20 = 100 %: this alerts
     mail.outbox.clear()
     Alert.objects.all().delete()
 
@@ -152,7 +162,7 @@ def test_the_alert_goes_out_when_the_database_is_down(team):
     """REQ-OBS-003: database errors are the likeliest cause of 5xx, and then the Alert row can't be written; each
     process remembers what it sent, so the team still gets exactly one email."""
     with mock.patch.object(Alert.objects, "get_or_create", side_effect=DatabaseError("connection refused")):
-        answer(500, 10)
+        answer(500, 25)
     assert len(mail.outbox) == 1
 
 
