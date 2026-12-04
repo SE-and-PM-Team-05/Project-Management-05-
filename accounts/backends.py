@@ -29,11 +29,16 @@ class KeycloakBackend(OIDCAuthenticationBackend):
             raise SuspiciousOperation("Staff accounts can't log in through Keycloak")
         return users
 
+    def authenticate(self, request, **kwargs):
+        # Members of a deactivated organization are refused at login too (REQ-FUNC-014).
+        user = super().authenticate(request, **kwargs)
+        return user if user and user.can_log_in else None
+
     def get_user(self, user_id):
         # Unlike Django's own backend, the library doesn't check is_active, so a deactivated member's open session
-        # would otherwise keep working until it expires.
+        # would otherwise keep working until it expires. The same goes for a deactivated organization.
         user = super().get_user(user_id)
-        return user if user and user.is_active else None
+        return user if user and user.can_log_in else None
 
     def create_user(self, claims):
         # No organization and no roles yet: the user registers an organization or accepts an invitation next.
