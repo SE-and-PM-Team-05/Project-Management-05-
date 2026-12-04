@@ -99,12 +99,16 @@ def answer(status, count, at=T0):
 
 @pytest.mark.django_db
 def test_more_than_5_percent_server_errors_notify_the_team_once(team):
-    """REQ-OBS-003: 6 of 100 requests with 5xx is above 5 %: one email, and no second one within the hour."""
-    answer(200, 94)
-    answer(500, 6)
+    """REQ-OBS-003: 5 of 100 is exactly 5 % and no alert; the 6th error (6 of 101) is above 5 %: one email, and no
+    second one within the hour. The share is checked at every 5xx, counting the requests up to that moment."""
+    answer(200, 95)
+    answer(500, 5)
+    assert mail.outbox == []
+
+    answer(500, 1)
 
     assert len(mail.outbox) == 1
-    assert mail.outbox[0].subject == "[BizPartnerCheck] 6 of 100 requests ended with 5xx in the last 15 minutes"
+    assert mail.outbox[0].subject == "[BizPartnerCheck] 6 of 101 requests ended with 5xx in the last 15 minutes"
     assert mail.outbox[0].to == TEAM
 
     answer(503, 5)
