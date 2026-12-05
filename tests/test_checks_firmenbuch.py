@@ -22,6 +22,7 @@ from checks.results import (
     TRUE,
     UNKNOWN,
     Partner,
+    utc_now,
 )
 from checks.runner import run_checks
 from checks.sources.bmf import normalize_fn
@@ -397,3 +398,45 @@ def test_req_func_035_postcode_of_an_austrian_address():
     assert postcode_of("Hauptstraße 1\n1010 Wien") == "1010"
     assert postcode_of("Hauptstraße 1234, 8010 Graz") == "8010"
     assert postcode_of("") == ""
+
+
+def test_req_func_039_vies_name_reaches_the_firmenbuch_and_its_fn_reaches_gisa():
+    """REQ-FUNC-035, REQ-FUNC-039: a check with only a VAT number: VIES → Firmenbuch by the VIES name → GISA by the
+    FN found (SCRUM-96), with the real recorded Firmenbuch answers."""
+    from checks.sources.gisa import GISA_URL, GisaAdapter
+    from checks.sources.vies import ViesAdapter
+
+    gisa_requests = []
+
+    def post(url, **kwargs):
+        if url == FIRMENBUCH_URL:
+            return firmenbuch_answers.pop(0)
+        assert url == GISA_URL
+        gisa_requests.append(kwargs["data"].decode("utf-8"))
+        empty = "<GewerbeListe/>"
+        body = f'<SearchPersonJurResponse xmlns="http://gisa.wien.gv.at/public_svc/V2"><SearchPersonJurResult>{empty}'
+        return soap(body + "</SearchPersonJurResult></SearchPersonJurResponse>")
+
+    firmenbuch_answers = [recorded("search_strabag.xml"), recorded("extract_active_88983h.xml")]
+    vies = ({"valid": True, "name": "STRABAG SE", "address": "TRIGLAVSTRASSE 9\n9500 VILLACH"}, utc_now())
+    with (
+        mock.patch.dict("os.environ", {"GISA_API_KEY": "test-gisa-key"}),
+        mock.patch("checks.sources.vies.query_vies", return_value=vies),
+        mock.patch("checks.sources.http.requests.post", side_effect=post),
+    ):
+        results = run_checks(Partner(vat_number="ATU12345678"), [ViesAdapter(), FirmenbuchAdapter(), GisaAdapter()])
+    by_check = {r.check: r for r in results}
+    register = by_check["inCompanyRegister"]
+    assert (register.result, register.details["matchedBy"]) == (TRUE, "viesName")
+    assert register.details["companyRegisterNumber"] == "88983h"
+    assert len(gisa_requests) == 1 and "<Firmenbuchnummer>88983h</Firmenbuchnummer>" in gisa_requests[0]
+    assert by_check["inBusinessLicenseRegister"].result == FALSE
+
+
+def test_req_func_039_firmenbuch_passes_on_an_fn_only_when_it_is_sure():
+    """REQ-FUNC-039: only a TRUE result passes its FN on; an unclear name search passes nothing (SCRUM-96)."""
+    adapter = FirmenbuchAdapter()
+    found = adapter.result("inCompanyRegister", TRUE, utc_now(), details={"companyRegisterNumber": "88983h"})
+    assert adapter.pass_on([found]) == {"firmenbuch_fn": "88983h"}
+    assert adapter.pass_on([adapter.unknown("inCompanyRegister", AMBIGUOUS_MATCH)]) == {}
+    assert adapter.pass_on([adapter.result("inCompanyRegister", FALSE, utc_now())]) == {}

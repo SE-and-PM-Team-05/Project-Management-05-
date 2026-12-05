@@ -269,6 +269,8 @@ def today_in_vienna():
 class GisaAdapter(SourceAdapter):
     source = "GISA"
     checks = (CHECK, REQUIRED_CHECK)
+    # Without an FN it searches by the FN the Firmenbuch found, else by the VIES name (REQ-FUNC-036, SCRUM-96).
+    depends_on = ("VIES", "Firmenbuch")
 
     def applies_to(self, partner):
         return is_austrian(partner)
@@ -279,8 +281,8 @@ class GisaAdapter(SourceAdapter):
             register = self.unavailable("NOT_CONFIGURED")[0]
         else:
             try:
-                if partner.company_register_number:
-                    register = self._by_fn(normalize_fn(partner.company_register_number), key, deadline)
+                if partner.fn:
+                    register = self._by_fn(normalize_fn(partner.fn), key, deadline)
                 else:
                     register = self._by_name(partner, key, deadline)
             except SourceUnavailable as error:

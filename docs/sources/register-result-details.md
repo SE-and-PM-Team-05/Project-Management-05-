@@ -144,6 +144,5 @@ use this as test data for the result page before the adapters exist.
   is listed in `docs/sources/gisa.md`. The GISA number, license code, wording and date in the example are real
   (a PORR Bau GmbH license); `responsiblePerson` stays made up, so no real person's name is kept here.
 - Decided (team, SCRUM-44, SRS v2.15): when no FN is given, GISA runs after the Firmenbuch and searches by the FN
-  the Firmenbuch found, as the BMF check does; `matchedBy` is then `"companyRegisterNumber"`. This is built in the
-  runner change SCRUM-96. Until then GISA searches by the given FN, else by name. The example above shows the
-  result after SCRUM-96.
+  the Firmenbuch found, as the BMF check does; `matchedBy` is then `"companyRegisterNumber"`. Built in the
+  runner change SCRUM-96; the example above shows such a result.

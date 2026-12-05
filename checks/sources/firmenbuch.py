@@ -248,9 +248,18 @@ def today_in_vienna():
 class FirmenbuchAdapter(SourceAdapter):
     source = "Firmenbuch"
     checks = ("inCompanyRegister",)
+    # Without an FN it searches by the name VIES returns (REQ-FUNC-035, REQ-FUNC-039).
+    depends_on = ("VIES",)
 
     def applies_to(self, partner):
         return is_austrian(partner)
+
+    def pass_on(self, results):
+        """The FN of the one active company found, for BMF and GISA (SCRUM-96); nothing when it's unclear."""
+        [result] = results
+        if result.result == TRUE:
+            return {"firmenbuch_fn": result.details.get("companyRegisterNumber", "")}
+        return {}
 
     def run(self, partner, deadline):
         key = api_key()

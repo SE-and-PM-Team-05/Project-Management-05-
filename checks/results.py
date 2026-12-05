@@ -17,6 +17,9 @@ SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"
 AMBIGUOUS_MATCH = "AMBIGUOUS_MATCH"
 NO_DETAILS_FOUND = "NO_DETAILS_FOUND"
 
+# The Partner fields one source can pass on to the sources that depend on it (SourceAdapter.pass_on).
+PASSED_ON = ("vies_name", "vies_address", "firmenbuch_fn")
+
 
 @dataclass(frozen=True)
 class Partner:
@@ -28,10 +31,17 @@ class Partner:
     address: str = ""
     required_license_codes: tuple[str, ...] = ()
     requesting_organization_vat_number: str = ""
-    # What VIES returned for the VAT number; the Firmenbuch check searches by this name when no FN is
-    # given (REQ-FUNC-035). Empty until the runner passes the VIES result on (SCRUM-96).
+    # Filled by the runner from earlier sources (SCRUM-96, REQ-FUNC-039), never from the input: what VIES
+    # returned for the VAT number, which the Firmenbuch searches by when no FN is given (REQ-FUNC-035), and
+    # the FN the Firmenbuch found, which GISA searches by when no FN is given (REQ-FUNC-036).
     vies_name: str = ""
     vies_address: str = ""
+    firmenbuch_fn: str = ""
+
+    @property
+    def fn(self):
+        """The FN to search by: the given one, else the one the Firmenbuch found."""
+        return self.company_register_number or self.firmenbuch_fn
 
     @property
     def country_code(self):

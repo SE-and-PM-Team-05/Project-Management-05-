@@ -67,6 +67,8 @@ def find_match(partner, entries):
 class BmfAdapter(SourceAdapter):
     source = "BMF"
     checks = (CHECK,)
+    # Gets the VIES name and the Firmenbuch FN (REQ-FUNC-039, SCRUM-96); matching by them is SCRUM-97.
+    depends_on = ("VIES", "Firmenbuch")
 
     def applies_to(self, partner):
         return is_austrian(partner)
