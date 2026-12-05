@@ -226,6 +226,22 @@ def test_req_int_013_a_source_that_overruns_does_not_hold_up_the_chain(monkeypat
     assert firmenbuch.got.vies_name == ""
 
 
+def test_req_int_013_every_source_hanging_ends_after_three_budgets(monkeypatch):
+    """REQ-INT-013: all sources never answer → the request ends after VIES, Firmenbuch and GISA budgets, one after
+    the other (24 s with the real 8 s budget), and every check is UNKNOWN."""
+    monkeypatch.setattr(runner, "SOURCE_TIME_BUDGET", 0.2)
+    vies = ChainAdapter("VIES", seconds=3)
+    firmenbuch = ChainAdapter("Firmenbuch", depends_on=("VIES",), seconds=3)
+    bmf = ChainAdapter("BMF", depends_on=("VIES", "Firmenbuch"), seconds=3)
+    gisa = ChainAdapter("GISA", depends_on=("VIES", "Firmenbuch"), seconds=3)
+    hfu = ChainAdapter("HFU", seconds=3)
+    started = time.monotonic()
+    results = runner.run_checks(PARTNER, adapters=[vies, bmf, hfu, firmenbuch, gisa])
+    elapsed = time.monotonic() - started
+    assert 0.6 <= elapsed < 0.6 + 0.4
+    assert [r.result for r in results] == ["UNKNOWN"] * 5
+
+
 def test_req_func_039_sources_without_a_dependency_run_alongside_the_chain():
     """REQ-FUNC-039: HFU doesn't wait for VIES; each source in the chain has its own budget from its start."""
     vies = ChainAdapter("VIES", seconds=0.3)
