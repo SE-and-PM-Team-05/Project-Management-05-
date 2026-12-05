@@ -9,8 +9,10 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
+from mozilla_django_oidc.views import OIDCAuthenticationRequestView
 
 from .forms import InvitationForm, MemberEditForm, RegistrationForm
 from .models import Invitation, User
@@ -19,6 +21,13 @@ PROTECTED_ROLES = [
     ("is_org_admin", "Org Admin"),
     ("is_review_user", "Review User"),
 ]
+
+
+class KeycloakLoginView(OIDCAuthenticationRequestView):
+    """Open Keycloak's login and sign-up pages in the app's language; Keycloak keeps it for its emails (REQ-INT-001)."""
+
+    def get_extra_params(self, request):
+        return {**super().get_extra_params(request), "ui_locales": get_language()}
 
 
 def last_active_role(member, roles_removed):
