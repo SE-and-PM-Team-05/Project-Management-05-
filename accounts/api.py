@@ -49,8 +49,11 @@ def json_api(allowed_methods):
         def wrapper(request, *args, **kwargs):
             try:
                 if request.method not in allowed_methods:
-                    response = api_error(405, "METHOD_NOT_ALLOWED", _("Method not allowed."))
-                    response["Allow"] = ", ".join(allowed_methods)
+                    methods = ", ".join(allowed_methods)
+                    response = api_error(
+                        405, "METHOD_NOT_ALLOWED", _("Use %(methods)s for this address.") % {"methods": methods}
+                    )
+                    response["Allow"] = methods
                     return response
                 if not request.user.is_authenticated:
                     return api_error(401, "NOT_AUTHENTICATED", _("Log in to use the API."))
@@ -153,6 +156,8 @@ def revoke_token(request, token_id):
     """DELETE /api/v1/tokens/{id}: revoke a token; 404 for tokens the caller may not see (REQ-FUNC-013)."""
     token = visible_tokens(request.user).filter(pk=token_id).first()
     if token is None:
-        return api_error(404, "NOT_FOUND", _("Token not found."))
+        return api_error(
+            404, "NOT_FOUND", _("No token with this ID that you can manage. Check the ID on the API tokens page.")
+        )
     token.revoke()
     return HttpResponse(status=204)

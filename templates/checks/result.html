@@ -52,7 +52,7 @@ of REQ-FUNC-050, so the page shows all of them, plus the requester's email while
 {% else %}
 <p>{% translate "All checks passed:" %} – ({% translate "not stored for requests made before this summary was recorded" %})</p>
 {% endif %}
-<table>
+<div class="table-scroll"><table>
   <thead>
     <tr><th>{% translate "Check" %}</th><th>{% translate "Result" %}</th><th>{% translate "Reason" %}</th><th>{% translate "Source" %}</th><th>{% translate "Data timestamp (UTC)" %}</th><th>{% translate "Stale" %}</th><th>{% translate "Details" %}</th></tr>
   </thead>
@@ -69,7 +69,7 @@ of REQ-FUNC-050, so the page shows all of them, plus the requester's email while
     </tr>
     {% endfor %}
   </tbody>
-</table>
+</table></div>
 
 <p><em>{{ body.disclaimer }}</em></p>
 {% endblock %}

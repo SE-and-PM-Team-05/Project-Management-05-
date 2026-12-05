@@ -246,7 +246,9 @@ def api_check_detail(request, request_id):
                 403, "PERMISSION_DENIED", _("You need the Request User, Review User or Org Admin role to see checks.")
             )
         if check_request is None:
-            return api_error(404, "NOT_FOUND", _("No check with this ID."))
+            return api_error(
+                404, "NOT_FOUND", _("No check with this ID that you can see. Check the ID in the list of checks.")
+            )
         body = check_request.to_json()
         body["disclaimer"] = str(DISCLAIMER)  # REQ-FUNC-048
         if request.get_preferred_type(["application/json", "text/html"]) == "text/html":
