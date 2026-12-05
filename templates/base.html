@@ -1,12 +1,16 @@
-{% load i18n %}<!doctype html>
-<html lang="en">
+{% load i18n static %}{% get_current_language as LANGUAGE_CODE %}<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}BizPartnerCheck{% endblock %}</title>
+  {# The only script: inline scripts are forbidden by the Content-Security-Policy (config/security.py, REQ-SEC-008). #}
+  <script src="{% static 'js/app.js' %}" defer></script>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: 2rem; }
+    /* REQ-INT-003: on a 360 px phone, wide tables scroll sideways instead of widening the page. */
+    .table-scroll { overflow-x: auto; }
     header a { margin-left: 1rem; }
     label { display: block; font-weight: 600; margin-top: 1rem; }
     input:not([type=checkbox]), textarea, select { width: 100%; padding: .4rem; box-sizing: border-box; }
@@ -21,22 +25,28 @@
     <a href="{% url 'home' %}"><strong>BizPartnerCheck</strong></a>
     <nav>
       {% if user.is_authenticated %}
-        {% if user.is_request_user and user.organization_id %}<a href="{% url 'check_form' %}">New check</a>{% endif %}
-        {% if user.can_view_check_requests %}<a href="{% url 'check_list' %}">Checks</a>{% endif %}
-        {% if user.organization_id %}<a href="{% url 'api_tokens' %}">API tokens</a>{% endif %}
+        {% if user.is_request_user and user.organization_id %}<a href="{% url 'check_form' %}">{% translate "New check" %}</a>{% endif %}
+        {% if user.can_view_check_requests %}<a href="{% url 'check_list' %}">{% translate "Checks" %}</a>{% endif %}
+        {% if user.organization_id %}<a href="{% url 'api_tokens' %}">{% translate "API tokens" %}</a>{% endif %}
         {# REQ-INT-006: link only the pages the user's roles allow (same checks as the views). #}
-        {% if user.is_org_admin and user.organization_id %}<a href="{% url 'team_members' %}">Team</a>{% endif %}
+        {% if user.is_org_admin and user.organization_id %}<a href="{% url 'team_members' %}">{% translate "Team" %}</a>{% endif %}
         <span style="margin-left:1rem">{{ user.email }}</span>
-        <form method="post" action="{% url 'oidc_logout' %}" style="display:inline">{% csrf_token %}<button type="submit" style="margin:0 0 0 1rem">Log out</button></form>
+        <form method="post" action="{% url 'oidc_logout' %}" style="display:inline">{% csrf_token %}<button type="submit" style="margin:0 0 0 1rem">{% translate "Log out" %}</button></form>
       {% else %}
-        <a href="{% url 'register' %}">Register</a>
-        <a href="{% url 'oidc_authentication_init' %}">Login</a>
+        <a href="{% url 'register' %}">{% translate "Register" %}</a>
+        <a href="{% url 'oidc_authentication_init' %}">{% translate "Login" %}</a>
       {% endif %}
+      {# REQ-INT-002: switch to the other language; Django stores the choice in a cookie (LANGUAGE_COOKIE_AGE). #}
+      <form method="post" action="{% url 'set_language' %}" style="display:inline">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        {% if LANGUAGE_CODE == "de" %}<button type="submit" name="language" value="en" lang="en" style="margin:0 0 0 1rem">English</button>
+        {% else %}<button type="submit" name="language" value="de" lang="de" style="margin:0 0 0 1rem">Deutsch</button>{% endif %}
+      </form>
     </nav>
   </header>
   <main>{% block content %}{% endblock %}</main>
   {# REQ-FUNC-048 on every HTML page; same text as checks.views.DISCLAIMER; tests/test_setup.py fails if the page doesn't contain it. #}
   <footer>{% translate "Informational only; source data is not guaranteed complete or current. BizPartnerCheck carries no liability; the contracting decision remains with the customer." %}
-    <a href="{% url 'terms' %}">Terms of use</a></footer>
+    <a href="{% url 'terms' %}">{% translate "Terms of use" %}</a></footer>
 </body>
 </html>

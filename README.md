@@ -12,6 +12,8 @@ BizPartnerCheck is a multi-tenant web service that automates the due-diligence c
 
 The Django skeleton and CI are in place (**SCRUM-17**). The app is deployed to **Render**, with the database on **Neon** and email through **Brevo** (decided in **SCRUM-42**); see [Deployment](#deployment) for the one-time setup.
 
+Security review (**SCRUM-38**): the app was reviewed against the OWASP Top 10:2025 with no open high findings ([docs/security/owasp-top-10.md](docs/security/owasp-top-10.md), REQ-SEC-008). Pages send a Content-Security-Policy that allows no inline scripts, so page behaviour lives in `static/js/app.js` (`data-confirm`, `data-print`, `data-select-on-click`). Dependabot proposes dependency updates weekly; switch on Dependabot alerts and security updates under Settings → Code security.
+
 Organizations can register (**SCRUM-21**). The organization's own VAT number is checked with VIES at registration (**SCRUM-52**, REQ-FUNC-004): a number VIES reports invalid is rejected, and if VIES can't be reached the organization is registered anyway and marked "VAT unverified", which the Super Admin can filter for under `/admin/` → Organizations. And `POST /api/v1/checks` checks a partner by its VAT number, optionally with its company name (**SCRUM-24**, **SCRUM-93**, see [API](#api)). Users create, list and revoke API tokens on the **API tokens** page (`/tokens/`) or through `/api/v1/tokens` (**SCRUM-72**), and every API call can authenticate with one as a Bearer token (**SCRUM-71**), with at most 30 checks per minute per user across all tokens and the web form (**SCRUM-94**).
 
 Review Users and Org Admins see their organization's stored checks on the **Checks** page (`/checks/`), filtered by date range (UTC days, both inclusive), VAT number, company name (the typed one or the name VIES registered, so checks started with only a VAT number are found too), requesting user and result (any check, or one chosen check), sorted by clicking a column header and paged 50 at a time (**SCRUM-89**, REQ-FUNC-052). The request ID opens the detail page (`/checks/<id>/`) with every stored field and who made the request (**SCRUM-90**, REQ-FUNC-054). The filtered list can be exported as one report, as a printable page or JSON, also through `GET /api/v1/checks` (**SCRUM-91**, REQ-FUNC-053, see [API](#api)). Request Users see only the checks they started themselves – on the **Checks** page (titled "My checks"), in the report, on the detail page and through `GET /api/v1/checks` and `GET /api/v1/checks/{id}` (**SCRUM-92**, REQ-FUNC-055).
@@ -110,7 +112,7 @@ Login: users log in through Keycloak (see [Keycloak](#keycloak) below), so you n
 
 Keycloak owns user accounts: sign-up, passwords, email verification, password reset and lockout. The app talks to it through OpenID Connect (`mozilla-django-oidc`) and creates its own user record, matched by email address, on the first login. A new user then registers an organization or opens an invitation link. Only accounts whose email Keycloak has verified can log in; staff accounts (the Super Admin) can't log in through Keycloak, only at `/admin/`.
 
-The realm is set up from [`keycloak/bizpartnercheck-realm.json`](keycloak/bizpartnercheck-realm.json) on Keycloak's first start: user registration with email verification, password reset, a minimum password length of 8, lockout for 15 minutes after 5 failed logins (REQ-SEC-004), and the `bizpartnercheck` client. The file reads two environment variables, which must be set before the first start: `APP_URL` (the app's address without a trailing slash) and `KEYCLOAK_CLIENT_SECRET` (the same value as in the app's `.env`). Once the realm exists, Keycloak skips the import, so later changes are made in its admin console.
+The realm is set up from [`keycloak/bizpartnercheck-realm.json`](keycloak/bizpartnercheck-realm.json) on Keycloak's first start: user registration with email verification, password reset, a minimum password length of 8, lockout for 15 minutes after 5 failed logins (REQ-SEC-004), and the `bizpartnercheck` client. Its pages come in English and German: the app sends its current language with every login (`ui_locales`). Emails (verification, password reset) use the language stored on the Keycloak account: the one the user signed up in, or the one picked in the language menu on Keycloak's login page. That stored language also wins over the app's language on Keycloak's pages. Accounts created before German was switched on have none stored and get English emails until the user picks a language there. The file reads two environment variables, which must be set before the first start: `APP_URL` (the app's address without a trailing slash) and `KEYCLOAK_CLIENT_SECRET` (the same value as in the app's `.env`). Once the realm exists, Keycloak skips the import, so later changes are made in its admin console.
 
 Run Keycloak locally in development mode, with Docker (in this folder; in PowerShell replace `$(pwd)` with `${PWD}`):
 
@@ -170,6 +172,16 @@ grep -o "REQ-[A-Z]*-[0-9]*" docs/SRS.md | sort -u | while read id; do grep -rqF 
 ```
 
 `tests/test_traceability.py` runs in CI and fails if a test names no requirement ID or names one that does not exist in `docs/SRS.md`.
+
+### German and English texts
+
+The app is in English and German (REQ-INT-001). Write every text a user sees in English, wrapped for translation: `{% translate "…" %}` or `{% blocktranslate %}…{% endblocktranslate %}` in templates (with `{% load i18n %}`), `gettext` in views and `gettext_lazy` in form labels. Then add the German text to `locale/de/LC_MESSAGES/django.po` and compile it:
+
+```bash
+python manage.py compile_translations
+```
+
+Commit both `django.po` and `django.mo`. The command replaces Django's `compilemessages`, which needs GNU gettext. `tests/test_i18n.py` fails if `django.mo` is out of date or a German entry is empty. Role names, result codes and API error codes stay in English.
 
 ### Dependencies
 
@@ -256,7 +268,7 @@ A push to `main` deploys only after CI is green: the `deploy` job in `.github/wo
       | `KEYCLOAK_CLIENT_SECRET` | The string from step 7.2 |
 
       **Instance type:** Keycloak is a Java server and needs more memory than the app. Render's free instance has 512 MB and sleeps when idle, which makes Keycloak slow to start or fail to start; if the free instance doesn't stay up, use a paid instance with more memory (team decision, SRS OD-10).
-   4. **Deploy**, then open `https://<name>.onrender.com/admin/`, log in with the bootstrap admin and switch to the `bizpartnercheck` realm. Under **Realm settings → Email**, enter the Brevo SMTP settings from step 2 (host `smtp-relay.brevo.com`, port `2525`, StartTLS on, the SMTP login and key, and the verified sender as *From*), so Keycloak can send verification and password reset emails.
+   4. **Deploy**, then open `https://<name>.onrender.com/admin/`, log in with the bootstrap admin and switch to the `bizpartnercheck` realm. Under **Realm settings → Email**, enter the Brevo SMTP settings from step 2 (host `smtp-relay.brevo.com`, port `2525`, StartTLS on, the SMTP login and key, and the verified sender as *From*), so Keycloak can send verification and password reset emails. A realm imported before German was added (SCRUM-36) needs it switched on by hand: **Realm settings → Localization**, turn on *Internationalization*, add *Deutsch* to the supported locales and keep *English* as the default.
    5. **App:** in the app service from step 3, set `KEYCLOAK_REALM_URL` and `KEYCLOAK_CLIENT_SECRET` (table above) and deploy it. Test it: open the app, click Register, sign up, open the verification email, and register an organization.
 8. **Daily BMF sync** (SCRUM-64): in GitHub, add a repository secret named `DATABASE_URL` with the Neon connection string from step 1 (Settings → Secrets and variables → Actions). Deploy the app first (step 5), so its migrations, including `checks.0002` with the fake-company list and the sync log, are applied on Neon: without those tables the sync crashes before it can write a sync log row. Then start the first import by hand: Actions → **Daily BMF sync** → Run workflow, and check that the run is green and `/admin/` → Sync logs shows a `success` row. Until it has run once, the fake-company check answers `UNKNOWN`.
 
