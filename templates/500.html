@@ -1,0 +1,17 @@
+{% load i18n %}{% get_current_language as LANGUAGE_CODE %}<!doctype html>
+{# Standalone on purpose: Django renders this page without a request, so base.html's menu can't be used (REQ-INT-005). #}
+<html lang="{{ LANGUAGE_CODE }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% translate "Something went wrong" %} – BizPartnerCheck</title>
+  <style>body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }</style>
+</head>
+<body>
+  <h1>{% translate "Something went wrong" %}</h1>
+  <p>{% translate "Something went wrong on our side. Please try again later." %}</p>
+  <p><a href="/">{% translate "Go to the start page" %}</a></p>
+  {# REQ-FUNC-048 on every HTML page. #}
+  <footer>{% translate "Informational only; source data is not guaranteed complete or current. BizPartnerCheck carries no liability; the contracting decision remains with the customer." %}</footer>
+</body>
+</html>

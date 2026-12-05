@@ -23,12 +23,12 @@ msgid "Log in to use the API."
 msgstr "Melden Sie sich an, um die API zu verwenden."
 
 #: accounts/api.py
-msgid "Method not allowed."
-msgstr "Methode nicht erlaubt."
-
-#: accounts/api.py
 msgid "No active user with this ID in your organization."
 msgstr "Kein aktiver Benutzer mit dieser ID in Ihrer Organisation."
+
+#: accounts/api.py
+msgid "No token with this ID that you can manage. Check the ID on the API tokens page."
+msgstr "Kein Token mit dieser ID, den Sie verwalten dürfen. Prüfen Sie die ID auf der Seite API-Tokens."
 
 #: accounts/api.py
 msgid "Only an Org Admin can create tokens for other users."
@@ -51,10 +51,6 @@ msgid "Some fields are invalid."
 msgstr "Einige Felder sind ungültig."
 
 #: accounts/api.py
-msgid "Something went wrong on our side. Please try again later."
-msgstr "Bei uns ist ein Fehler aufgetreten. Bitte versuchen Sie es später erneut."
-
-#: accounts/api.py
 msgid "The expiry must be in %(year)s or earlier."
 msgstr "Das Ablaufdatum muss im Jahr %(year)s oder früher liegen."
 
@@ -67,8 +63,8 @@ msgid "The request body is not valid JSON."
 msgstr "Der Anfrageinhalt ist kein gültiges JSON."
 
 #: accounts/api.py
-msgid "Token not found."
-msgstr "Token nicht gefunden."
+msgid "Use %(methods)s for this address."
+msgstr "Verwenden Sie %(methods)s für diese Adresse."
 
 #: accounts/api.py
 msgid "Use an ISO 8601 date or date and time."
@@ -171,8 +167,8 @@ msgid "Only Organization Admins can reactivate team members."
 msgstr "Nur Org Admins können Teammitglieder reaktivieren."
 
 #: accounts/views.py
-msgid "This person can't be invited."
-msgstr "Diese Person kann nicht eingeladen werden."
+msgid "This email address already belongs to an account in an organization, so it can't be invited. Use another email address."
+msgstr "Diese E-Mail-Adresse gehört bereits zu einem Konto einer Organisation und kann daher nicht eingeladen werden. Verwenden Sie eine andere E-Mail-Adresse."
 
 #: accounts/views.py
 msgid "You cannot deactivate the last active %(role)s."
@@ -207,12 +203,12 @@ msgid "Enter at most %(max)s characters."
 msgstr "Geben Sie höchstens %(max)s Zeichen ein."
 
 #: checks/forms.py
-msgid "Enter text."
-msgstr "Geben Sie Text ein."
-
-#: checks/forms.py
 msgid "Enter up to 6 digits and a check letter, e.g. 123456a."
 msgstr "Geben Sie bis zu 6 Ziffern und einen Prüfbuchstaben ein, z. B. 123456a."
+
+#: checks/forms.py
+msgid "Send this value as text (a JSON string)."
+msgstr "Senden Sie diesen Wert als Text (einen JSON-String)."
 
 #: checks/forms.py
 msgid "This field is required."
@@ -259,16 +255,16 @@ msgid "Some parameters are invalid."
 msgstr "Einige Parameter sind ungültig."
 
 #: checks/report.py
-msgid "Unknown parameter."
-msgstr "Unbekannter Parameter."
+msgid "Unknown parameter. Use one of: %(names)s."
+msgstr "Unbekannter Parameter. Verwenden Sie einen von: %(names)s."
 
 #: checks/report.py
 msgid "You need the Request User, Review User or Org Admin role to list checks."
 msgstr "Sie benötigen die Rolle Request User, Review User oder Org Admin, um Prüfungen aufzulisten."
 
 #: checks/views.py
-msgid "No check with this ID."
-msgstr "Keine Prüfung mit dieser ID."
+msgid "No check with this ID that you can see. Check the ID in the list of checks."
+msgstr "Keine Prüfung mit dieser ID, die Sie sehen dürfen. Prüfen Sie die ID in der Liste der Prüfungen."
 
 #: checks/views.py
 msgid "Use GET to read a stored check."
@@ -285,6 +281,30 @@ msgstr "Sie haben in der letzten Minute bereits %(limit)d Prüfungen gestartet. 
 #: checks/views.py
 msgid "You need the Request User role to start a check."
 msgstr "Sie benötigen die Rolle Request User, um eine Prüfung zu starten."
+
+#: templates/404.html
+msgid "Go to the start page"
+msgstr "Zur Startseite"
+
+#: templates/404.html
+msgid "Page not found"
+msgstr "Seite nicht gefunden"
+
+#: templates/404.html
+msgid "This address doesn't exist, or the page was removed. Check the address, or go to the start page."
+msgstr "Diese Adresse gibt es nicht, oder die Seite wurde entfernt. Prüfen Sie die Adresse oder gehen Sie zur Startseite."
+
+#: templates/500.html
+msgid "Informational only; source data is not guaranteed complete or current. BizPartnerCheck carries no liability; the contracting decision remains with the customer."
+msgstr "Nur zur Information; die Quelldaten sind nicht garantiert vollständig oder aktuell. BizPartnerCheck übernimmt keine Haftung; die Entscheidung über die Beauftragung bleibt beim Kunden."
+
+#: templates/500.html
+msgid "Something went wrong"
+msgstr "Etwas ist schiefgelaufen"
+
+#: templates/500.html
+msgid "Something went wrong on our side. Please try again later."
+msgstr "Bei uns ist ein Fehler aufgetreten. Bitte versuchen Sie es später erneut."
 
 #: templates/accounts/accept_invitation.html
 msgid "Accept Your Invitation"
@@ -397,10 +417,6 @@ msgstr "Bearbeiten: %(email)s"
 #: templates/accounts/edit_member.html
 msgid "Save Changes"
 msgstr "Änderungen speichern"
-
-#: templates/accounts/invitation_accepted.html
-msgid "Go to the start page"
-msgstr "Zur Startseite"
 
 #: templates/accounts/invitation_accepted.html
 msgid "Invitation Accepted!"
@@ -521,10 +537,6 @@ msgstr "API-Tokens"
 #: templates/base.html
 msgid "Checks"
 msgstr "Prüfungen"
-
-#: templates/base.html
-msgid "Informational only; source data is not guaranteed complete or current. BizPartnerCheck carries no liability; the contracting decision remains with the customer."
-msgstr "Nur zur Information; die Quelldaten sind nicht garantiert vollständig oder aktuell. BizPartnerCheck übernimmt keine Haftung; die Entscheidung über die Beauftragung bleibt beim Kunden."
 
 #: templates/base.html
 msgid "Log out"
