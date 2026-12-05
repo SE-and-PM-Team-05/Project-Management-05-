@@ -9,6 +9,7 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from .forms import InvitationForm, MemberEditForm, RegistrationForm
@@ -48,8 +49,10 @@ def register(request):
         if organization and organization.vat_unverified:
             messages.warning(
                 request,
-                "Your organization is registered, but VIES, the EU's VAT number register, could not be reached to "
-                "verify your VAT number. It is marked “VAT unverified” for now.",
+                _(
+                    "Your organization is registered, but VIES, the EU's VAT number register, could not be reached to "
+                    "verify your VAT number. It is marked “VAT unverified” for now."
+                ),
             )
         return redirect("team_members")
 
@@ -59,7 +62,7 @@ def register(request):
 @login_required
 def team_members(request):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can manage team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can manage team members."))
 
     members = User.objects.filter(organization=request.user.organization).order_by("first_name", "last_name")
 
@@ -74,7 +77,7 @@ def team_members(request):
 @transaction.atomic
 def invite_member(request):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can invite team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can invite team members."))
 
     form = InvitationForm(request.POST or None)
 
@@ -85,7 +88,7 @@ def invite_member(request):
         if User.objects.filter(email__iexact=email).exclude(organization=None, is_superuser=False).exists():
             form.add_error(
                 "email",
-                "This person can't be invited.",
+                _("This person can't be invited."),
             )
 
         elif Invitation.objects.filter(
@@ -97,7 +100,7 @@ def invite_member(request):
         ).exists():
             form.add_error(
                 "email",
-                "A pending invitation already exists for this email address.",
+                _("A pending invitation already exists for this email address."),
             )
 
         else:
@@ -116,13 +119,13 @@ def invite_member(request):
             invitation_url = request.build_absolute_uri(reverse("accept_invitation", args=[token]))
 
             send_mail(
-                subject="Invitation to BizPartnerCheck",
-                message=(
-                    f"You have been invited to join "
-                    f"{invitation.organization.name} on BizPartnerCheck.\n\n"
-                    f"Accept your invitation here:\n{invitation_url}\n\n"
+                subject=_("Invitation to BizPartnerCheck"),
+                message=_(
+                    "You have been invited to join %(organization)s on BizPartnerCheck.\n\n"
+                    "Accept your invitation here:\n%(url)s\n\n"
                     "This invitation expires in 7 days."
-                ),
+                )
+                % {"organization": invitation.organization.name, "url": invitation_url},
                 from_email=None,
                 recipient_list=[email],
                 fail_silently=False,
@@ -179,7 +182,7 @@ def accept_invitation(request, token):
 @transaction.atomic
 def edit_member(request, member_id):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can edit team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can edit team members."))
 
     member = get_object_or_404(
         User.objects.select_for_update(),
@@ -207,7 +210,7 @@ def edit_member(request, member_id):
         if role_name:
             messages.error(
                 request,
-                f"You cannot remove the last active {role_name}.",
+                _("You cannot remove the last active %(role)s.") % {"role": role_name},
             )
             return redirect("team_members")
 
@@ -233,7 +236,7 @@ def edit_member(request, member_id):
 @transaction.atomic
 def deactivate_member(request, member_id):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can deactivate team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can deactivate team members."))
 
     member = get_object_or_404(
         User.objects.select_for_update(),
@@ -248,7 +251,7 @@ def deactivate_member(request, member_id):
     if role_name:
         messages.error(
             request,
-            f"You cannot deactivate the last active {role_name}.",
+            _("You cannot deactivate the last active %(role)s.") % {"role": role_name},
         )
         return redirect("team_members")
 
@@ -264,7 +267,7 @@ def deactivate_member(request, member_id):
 @transaction.atomic
 def reactivate_member(request, member_id):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can reactivate team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can reactivate team members."))
 
     member = get_object_or_404(
         User.objects.select_for_update(),
@@ -283,7 +286,7 @@ def reactivate_member(request, member_id):
 @transaction.atomic
 def delete_member(request, member_id):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can delete team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can delete team members."))
 
     member = get_object_or_404(
         User.objects.select_for_update(),
@@ -298,7 +301,7 @@ def delete_member(request, member_id):
     if role_name:
         messages.error(
             request,
-            f"You cannot delete the last active {role_name}.",
+            _("You cannot delete the last active %(role)s.") % {"role": role_name},
         )
         return redirect("team_members")
 

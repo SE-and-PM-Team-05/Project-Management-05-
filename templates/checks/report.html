@@ -85,7 +85,7 @@ UNKNOWN keeps its reason and is never shown as a pass or a fail (SRS 3.2.4).
               {% endfor %}
             </ul>
           </td>
-          <td>{% if "allChecksPassed" in entry %}{{ entry.allChecksPassed|yesno:"yes,no" }}{% else %}–{% endif %}</td>
+          <td>{% if "allChecksPassed" in entry %}{% if entry.allChecksPassed %}{% translate "yes" %}{% else %}{% translate "no" %}{% endif %}{% else %}–{% endif %}</td>
           <td><a href="{% url 'check_detail' entry.requestId %}"><code>{{ entry.requestId }}</code></a></td>
         </tr>
       {% empty %}

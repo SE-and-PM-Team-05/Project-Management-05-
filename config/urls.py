@@ -17,6 +17,8 @@ urlpatterns = [
     path("healthz", healthz, name="healthz"),
     path("admin/", admin.site.urls),
     path("oidc/", include("mozilla_django_oidc.urls")),
+    # POST i18n/setlang/ stores the language picked in the menu (REQ-INT-002).
+    path("i18n/", include("django.conf.urls.i18n")),
     path("checks/", check_list, name="check_list"),
     path("checks/new", check_form, name="check_form"),
     path("checks/report", check_report, name="check_report"),
