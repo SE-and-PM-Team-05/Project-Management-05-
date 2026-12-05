@@ -1,5 +1,7 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.db.models import Count
+from django.utils.text import capfirst
 
 from .models import Organization, User
 
@@ -21,11 +23,47 @@ class UserAdmin(BaseUserAdmin):
 
 @admin.register(Organization)
 class OrganizationAdmin(admin.ModelAdmin):
-    list_display = ["name", "vat_number", "vat_verified", "is_verified", "created_at"]
+    """The Super Admin's organization screen (REQ-FUNC-014).
+
+    Shows how many checks an organization has stored, never what they contain (REQ-FUNC-063): there is no admin
+    for check requests, and the delete page lists counts instead of the records it deletes.
+    """
+
+    list_display = ["name", "created_at", "number_of_checks", "is_active", "vat_number", "vat_verified", "is_verified"]
     # "Empty" = VAT unverified: VIES could not verify the number at registration (REQ-FUNC-004).
-    list_filter = [("vat_verified_at", admin.EmptyFieldListFilter)]
+    list_filter = ["is_active", ("vat_verified_at", admin.EmptyFieldListFilter)]
     search_fields = ["name", "vat_number"]
+    actions = ["deactivate", "reactivate"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(number_of_checks=Count("check_requests"))
+
+    @admin.display(description="Number of checks", ordering="number_of_checks")
+    def number_of_checks(self, organization):
+        return organization.number_of_checks
 
     @admin.display(boolean=True, description="VAT verified", ordering="vat_verified_at")
     def vat_verified(self, organization):
         return not organization.vat_unverified
+
+    @admin.action(description="Deactivate selected organizations")
+    def deactivate(self, request, queryset):
+        count = queryset.update(is_active=False)
+        self.message_user(request, f"{count} organization(s) deactivated: their users and API tokens are rejected.")
+
+    @admin.action(description="Reactivate selected organizations")
+    def reactivate(self, request, queryset):
+        count = queryset.update(is_active=True)
+        self.message_user(request, f"{count} organization(s) reactivated.", messages.SUCCESS)
+
+    def get_deleted_objects(self, objs, request):
+        """The delete page lists the organizations and how many records of each kind go with them.
+
+        Django's own list names every record, which for a check request is the partner's VAT number and the date
+        it was checked: content the Super Admin must not see (REQ-FUNC-063). Deleting an organization deletes its
+        users, their API tokens, its invitations and its check requests with their results (REQ-FUNC-014).
+        """
+        deleted, model_count, perms_needed, protected = super().get_deleted_objects(objs, request)
+        summary = [str(organization) for organization in objs]
+        summary += [f"{capfirst(name)}: {count}" for name, count in model_count.items() if str(name) != "organizations"]
+        return summary, model_count, perms_needed, protected
