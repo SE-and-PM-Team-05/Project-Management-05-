@@ -82,9 +82,12 @@ INSTALLED_APPS = [
     "mozilla_django_oidc",
     "accounts",
     "checks",
+    "monitoring",
 ]
 
 MIDDLEWARE = [
+    # First, so every request gets an ID and one log line with its final status (REQ-OBS-001, REQ-OBS-003).
+    "monitoring.middleware.RequestLogMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -94,6 +97,8 @@ MIDDLEWARE = [
     "accounts.middleware.ForcePasswordChangeMiddleware",
     # After the password-change redirect, which is for web sessions only; Bearer tokens work on /api/ (REQ-INT-011).
     "accounts.middleware.ApiTokenMiddleware",
+    # After both kinds of authentication: adds the user's organization ID to the log lines (REQ-OBS-001).
+    "monitoring.middleware.OrganizationLogMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -185,9 +190,14 @@ if EMAIL_HOST:
     EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
     EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
     EMAIL_USE_TLS = True
+    # Without a timeout a blocked SMTP port makes the request hang (README: Render's free plan blocks 587).
+    EMAIL_TIMEOUT = 10
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "BizPartnerCheck <noreply@localhost>")
+# Who gets the alert emails (REQ-OBS-003): failed syncs and 5xx answers. Comma-separated; empty means alerts are only
+# written to the log and to /admin/ → Alerts.
+ALERT_EMAILS = [a.strip() for a in os.environ.get("ALERT_EMAILS", "").split(",") if a.strip()]
 
 # HTTPS only outside local development (REQ-SEC-001). The managed host ends
 # TLS at its proxy and passes the original scheme in X-Forwarded-Proto.
@@ -202,9 +212,15 @@ SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
 # HSTS preload is hard to undo and needs our own domain; revisit once it exists.
 SILENCED_SYSTEM_CHECKS = ["security.W021"]
 
+# One JSON object per line on stdout, with request ID and organization ID and without secrets (REQ-OBS-001,
+# REQ-SEC-007; monitoring/logs.py). The host keeps stdout as the log: 7 days on Render's Hobby plan (REQ-OBS-001 allows
+# at most 30). gunicorn's own lines use the same formatter (gunicorn.conf.py).
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "formatters": {"json": {"()": "monitoring.logs.JsonFormatter"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "json"}},
     "root": {"handlers": ["console"], "level": os.environ.get("DJANGO_LOG_LEVEL", "INFO")},
+    # Django's own handlers would print plain-text duplicates in debug mode; its records go to the root handler.
+    "loggers": {"django": {"handlers": [], "propagate": True}},
 }

@@ -90,8 +90,12 @@ class CheckRequest(ImmutableModel):
     all_checks_passed = models.BooleanField(null=True, blank=True)
 
     class Meta:
-        # Requests are always listed per organization, newest first (REQ-PERF-005).
-        indexes = [models.Index(fields=["organization", "-received_at"])]
+        indexes = [
+            # Requests are always listed per organization, newest first (REQ-PERF-005).
+            models.Index(fields=["organization", "-received_at"]),
+            # The health endpoint counts the results of the last 24 h across all organizations (REQ-OBS-002).
+            models.Index(fields=["received_at"], name="check_request_received_idx"),
+        ]
         ordering = ["-received_at"]
 
     def __str__(self):

@@ -4,6 +4,7 @@ Only knows the SourceAdapter interface, so adding or changing a source never tou
 (REQ-MAINT-003).
 """
 
+import contextvars
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
@@ -30,7 +31,11 @@ def run_checks(partner, adapters=None):
 
     applicable = [a for a in adapters if a.applies_to(partner)]
     executor = ThreadPoolExecutor(max_workers=max(len(applicable), 1), thread_name_prefix="source")
-    futures = {adapter: executor.submit(adapter.run, partner, deadline) for adapter in applicable}
+    # Each thread gets a copy of the caller's context, so the request ID reaches the sources' log lines (REQ-OBS-001).
+    futures = {
+        adapter: executor.submit(contextvars.copy_context().run, adapter.run, partner, deadline)
+        for adapter in applicable
+    }
     wait(futures.values(), timeout=max(deadline - time.monotonic(), 0))
     # Don't wait for a source that overran its budget; its thread ends on its own.
     executor.shutdown(wait=False, cancel_futures=True)
@@ -45,20 +50,26 @@ def run_checks(partner, adapters=None):
         else:
             if future.done():
                 logger.error("Source %s failed", adapter.source, exc_info=future.exception())
+                error = "ADAPTER_ERROR"
             else:
                 logger.warning("Source %s exceeded the %s s budget", adapter.source, SOURCE_TIME_BUDGET)
-            results += _unavailable(adapter, started_at)
+                error = "TIMEOUT"
+            results += _unavailable(adapter, started_at, error)
     return results
 
 
-def _unavailable(adapter, started_at):
+def _unavailable(adapter, started_at, error=None):
     """UNKNOWN / SOURCE_UNAVAILABLE for every check of an adapter that failed or overran its budget.
 
     Built here and not by the adapter: no adapter code may run on the failure path, so a faulty or
     differently written adapter can never turn its own failure into an error of the whole request.
+    `error` goes into the details like an adapter's own error code ("TIMEOUT" or "ADAPTER_ERROR"), so the
+    health endpoint counts a budget overrun as a timeout (REQ-OBS-002).
     """
+    details = {"error": error} if error else {}
     return [
-        CheckResult(name, UNKNOWN, adapter.source, started_at, reason=SOURCE_UNAVAILABLE) for name in adapter.checks
+        CheckResult(name, UNKNOWN, adapter.source, started_at, reason=SOURCE_UNAVAILABLE, details=details)
+        for name in adapter.checks
     ]
 
 

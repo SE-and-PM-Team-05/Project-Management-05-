@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from checks.models import SyncLog
 from checks.sync import sync_bmf
+from monitoring.logs import log_context, new_request_id
 
 
 class Command(BaseCommand):
@@ -15,7 +16,9 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, allow_shrink, **options):
-        log = sync_bmf(allow_shrink=allow_shrink)
+        # One ID for all log lines of this run, like a request ID (REQ-OBS-001).
+        with log_context(request_id=f"sync-{new_request_id()}"):
+            log = sync_bmf(allow_shrink=allow_shrink)
         if log.outcome != SyncLog.OUTCOME_SUCCESS:
             # A non-zero exit turns the GitHub Actions run red, which notifies the team.
             raise CommandError(f"BMF sync failed: {log.error_message}. The last good copy was kept.")

@@ -7,8 +7,11 @@ with the new one. A failed run changes nothing but adds its failed row: the last
 """
 
 import logging
+from datetime import timedelta
 
 from django.db import transaction
+
+from monitoring.alerts import notify
 
 from .models import FakeCompany, SyncLog
 from .results import utc_now
@@ -53,7 +56,7 @@ def sync_bmf(download=bmf_feed.download, allow_shrink=False):
             )
     except Exception as error:  # Every failure must end in a log row, whatever its cause (REQ-FUNC-072).
         logger.exception("BMF sync failed")
-        return SyncLog.objects.create(
+        failed = SyncLog.objects.create(
             source=SyncLog.SOURCE_BMF,
             start_time=start_time,
             end_time=utc_now(),
@@ -61,6 +64,37 @@ def sync_bmf(download=bmf_feed.download, allow_shrink=False):
             feed_timestamp=feed.build_date if feed else None,
             error_message=_describe(error),
         )
+        alert_if_failed_twice(SyncLog.SOURCE_BMF)
+        return failed
+
+
+def alert_if_failed_twice(source):
+    """Notify the team when the last two runs of a sync both failed (REQ-OBS-003).
+
+    Raised again on every further failed run, at most once a day, until a run succeeds. Never raises: the failed
+    run is already logged, and an alert problem must not hide that.
+    """
+    try:
+        last_two = list(SyncLog.objects.filter(source=source).order_by("-start_time", "-id")[:2])
+        if len(last_two) < 2 or any(run.outcome != SyncLog.OUTCOME_FAILED for run in last_two):
+            return
+        last_success = SyncLog.last_success(source)
+        since = f"{last_success.end_time:%Y-%m-%d %H:%M} UTC" if last_success else "never"
+        runs = "\n".join(f"- {run.start_time:%Y-%m-%d %H:%M} UTC: {run.error_message}" for run in last_two)
+        notify(
+            f"sync_failed:{source}",
+            f"{source} sync failed twice in a row",
+            (
+                f"The last two {source} syncs failed:\n{runs}\n\n"
+                f"Last successful sync: {since}. Checks keep using that copy; after 48 h their results carry "
+                "stale: true (REQ-FUNC-073).\n"
+                "Details: /admin/ → Sync logs and the run in GitHub Actions (Daily BMF sync). "
+                'See "Daily BMF sync" in README.md.'
+            ),
+            period=timedelta(days=1),
+        )
+    except Exception:
+        logger.exception("Checking for repeated sync failures failed")
 
 
 def _check_not_shrunk(number_of_entries):
