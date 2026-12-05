@@ -1,47 +1,48 @@
 {% extends "base.html" %}
+{% load i18n %}
 {% comment %}
 UC-05 / REQ-FUNC-042: the input of POST /api/v1/checks as a form. Field names are the API's, so the same
 parse_check_input validates them; the result is the page of templates/checks/result.html.
 {% endcomment %}
-{% block title %}New check – BizPartnerCheck{% endblock %}
+{% block title %}{% translate "New check" %} – BizPartnerCheck{% endblock %}
 {% block content %}
-<h1>Check a business partner</h1>
-<p>Only the VAT number is required; the other fields are optional.</p>
+<h1>{% translate "Check a business partner" %}</h1>
+<p>{% translate "Only the VAT number is required; the other fields are optional." %}</p>
 
 <form method="post">
   {% csrf_token %}
-  {% if errors %}<p class="errorlist">Please correct the fields marked below. Nothing was checked.</p>{% endif %}
-  {% if rate_limited %}<p class="errorlist">{{ rate_limited }} Nothing was checked.</p>{% endif %}
+  {% if errors %}<p class="errorlist">{% translate "Please correct the fields marked below. Nothing was checked." %}</p>{% endif %}
+  {% if rate_limited %}<p class="errorlist">{{ rate_limited }} {% translate "Nothing was checked." %}</p>{% endif %}
 
-  <label for="vatNumber">VAT number</label>
+  <label for="vatNumber">{% translate "VAT number" %}</label>
   <input id="vatNumber" name="vatNumber" value="{{ values.vatNumber }}" required autofocus>
-  <span class="helptext">With its country prefix, e.g. ATU12345678</span>
+  <span class="helptext">{% translate "With its country prefix, e.g. ATU12345678" %}</span>
   {% for message in errors.vatNumber %}<p class="errorlist">{{ message }}</p>{% endfor %}
 
-  <label for="companyName">Company name</label>
+  <label for="companyName">{% translate "Company name" %}</label>
   <input id="companyName" name="companyName" value="{{ values.companyName }}">
-  <span class="helptext">Compared with the name registered in VIES</span>
+  <span class="helptext">{% translate "Compared with the name registered in VIES" %}</span>
   {% for message in errors.companyName %}<p class="errorlist">{{ message }}</p>{% endfor %}
 
-  <label for="companyRegisterNumber">Company register number (FN)</label>
+  <label for="companyRegisterNumber">{% translate "Company register number (FN)" %}</label>
   <input id="companyRegisterNumber" name="companyRegisterNumber" value="{{ values.companyRegisterNumber }}">
-  <span class="helptext">Austrian partners only, e.g. 123456a</span>
+  <span class="helptext">{% translate "Austrian partners only, e.g. 123456a" %}</span>
   {% for message in errors.companyRegisterNumber %}<p class="errorlist">{{ message }}</p>{% endfor %}
 
-  <label for="address">Address</label>
+  <label for="address">{% translate "Address" %}</label>
   <textarea id="address" name="address" rows="2">{{ values.address }}</textarea>
   {% for message in errors.address %}<p class="errorlist">{{ message }}</p>{% endfor %}
 
-  <label for="requiredLicenseCodes">Required license codes</label>
+  <label for="requiredLicenseCodes">{% translate "Required license codes" %}</label>
   <input id="requiredLicenseCodes" name="requiredLicenseCodes" value="{{ values.requiredLicenseCodes }}">
-  <span class="helptext">Separate several codes with commas</span>
+  <span class="helptext">{% translate "Separate several codes with commas" %}</span>
   {% for message in errors.requiredLicenseCodes %}<p class="errorlist">{{ message }}</p>{% endfor %}
 
-  <label for="reference">Your reference</label>
+  <label for="reference">{% translate "Your reference" %}</label>
   <input id="reference" name="reference" value="{{ values.reference }}">
-  <span class="helptext">E.g. your order number; shown on the result</span>
+  <span class="helptext">{% translate "E.g. your order number; shown on the result" %}</span>
   {% for message in errors.reference %}<p class="errorlist">{{ message }}</p>{% endfor %}
 
-  <button type="submit">Run check</button>
+  <button type="submit">{% translate "Run check" %}</button>
 </form>
 {% endblock %}

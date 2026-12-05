@@ -4,6 +4,7 @@ import time
 from django import forms
 from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 
 from checks.runner import SOURCE_TIME_BUDGET
 from checks.sources.vies import ViesUnavailable, query_vies
@@ -29,8 +30,10 @@ def verify_own_vat_number(vat_number):
         return None
     if not data["valid"]:
         raise forms.ValidationError(
-            "VIES, the EU's VAT number register, reports %(vat)s as not valid. "
-            "Enter your organization's own VAT number exactly as it appears on your invoices.",
+            _(
+                "VIES, the EU's VAT number register, reports %(vat)s as not valid. "
+                "Enter your organization's own VAT number exactly as it appears on your invoices."
+            ),
             code="vies_invalid",
             params={"vat": vat_number},
         )
@@ -45,11 +48,11 @@ class RegistrationForm(forms.Form):
     registered as "VAT unverified".
     """
 
-    organization_name = forms.CharField(max_length=200)
-    address = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
-    vat_number = forms.CharField(label="VAT number", max_length=20, help_text="e.g. ATU12345678")
+    organization_name = forms.CharField(label=_("Organization name"), max_length=200)
+    address = forms.CharField(label=_("Address"), widget=forms.Textarea(attrs={"rows": 3}))
+    vat_number = forms.CharField(label=_("VAT number"), max_length=20, help_text=_("e.g. ATU12345678"))
     accept_terms = forms.BooleanField(
-        label="I accept the terms of use, including that BizPartnerCheck carries no liability for my decisions"
+        label=_("I accept the terms of use, including that BizPartnerCheck carries no liability for my decisions")
     )
 
     def clean_vat_number(self):
@@ -89,7 +92,7 @@ class RegistrationForm(forms.Form):
 
 
 class InvitationForm(forms.Form):
-    email = forms.EmailField()
+    email = forms.EmailField(label=_("Email"))
 
     is_org_admin = forms.BooleanField(required=False, label="Org Admin")
     is_request_user = forms.BooleanField(required=False, label="Request User")
@@ -105,14 +108,14 @@ class InvitationForm(forms.Form):
                 cleaned.get("is_review_user"),
             ]
         ):
-            raise forms.ValidationError("Select at least one role.")
+            raise forms.ValidationError(_("Select at least one role."))
 
         return cleaned
 
 
 class MemberEditForm(forms.Form):
-    first_name = forms.CharField(max_length=150)
-    last_name = forms.CharField(max_length=150)
+    first_name = forms.CharField(label=_("First name"), max_length=150)
+    last_name = forms.CharField(label=_("Last name"), max_length=150)
 
     is_org_admin = forms.BooleanField(required=False, label="Org Admin")
     is_request_user = forms.BooleanField(required=False, label="Request User")
@@ -128,7 +131,7 @@ class MemberEditForm(forms.Form):
                 cleaned.get("is_review_user"),
             ]
         ):
-            raise forms.ValidationError("Select at least one role.")
+            raise forms.ValidationError(_("Select at least one role."))
 
         return cleaned
 
@@ -136,13 +139,15 @@ class MemberEditForm(forms.Form):
 class ApiTokenForm(forms.Form):
     """Create an API token (REQ-FUNC-020); the owner field is only offered to Org Admins."""
 
-    name = forms.CharField(max_length=100, help_text="e.g. the system that will use it, such as “ERP prod”")
-    owner = forms.ModelChoiceField(queryset=User.objects.none(), empty_label=None)
+    name = forms.CharField(
+        label=_("Name"), max_length=100, help_text=_("e.g. the system that will use it, such as “ERP prod”")
+    )
+    owner = forms.ModelChoiceField(label=_("Owner"), queryset=User.objects.none(), empty_label=None)
     expires_on = forms.DateField(
-        label="Expires on (optional)",
+        label=_("Expires on (optional)"),
         required=False,
         widget=forms.DateInput(attrs={"type": "date"}),
-        help_text="Leave empty for a token that works until it is revoked. It stops working at the end of this day.",
+        help_text=_("Leave empty for a token that works until it is revoked. It stops working at the end of this day."),
     )
 
     def __init__(self, *args, owners, **kwargs):
@@ -156,7 +161,9 @@ class ApiTokenForm(forms.Form):
     def clean_expires_on(self):
         day = self.cleaned_data["expires_on"]
         if day and day < timezone.localdate():
-            raise forms.ValidationError("The expiry date must not be in the past.")
+            raise forms.ValidationError(_("The expiry date must not be in the past."))
         if day and day > LATEST_EXPIRY_DATE:
-            raise forms.ValidationError(f"The expiry date must be in {LATEST_EXPIRY_DATE.year} or earlier.")
+            raise forms.ValidationError(
+                _("The expiry date must be in %(year)s or earlier.") % {"year": LATEST_EXPIRY_DATE.year}
+            )
         return day

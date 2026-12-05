@@ -171,6 +171,16 @@ grep -o "REQ-[A-Z]*-[0-9]*" docs/SRS.md | sort -u | while read id; do grep -rqF 
 
 `tests/test_traceability.py` runs in CI and fails if a test names no requirement ID or names one that does not exist in `docs/SRS.md`.
 
+### German and English texts
+
+The app is in English and German (REQ-INT-001). Write every text a user sees in English, wrapped for translation: `{% translate "…" %}` or `{% blocktranslate %}…{% endblocktranslate %}` in templates (with `{% load i18n %}`), `gettext` in views and `gettext_lazy` in form labels. Then add the German text to `locale/de/LC_MESSAGES/django.po` and compile it:
+
+```bash
+python manage.py compile_translations
+```
+
+Commit both `django.po` and `django.mo`. The command replaces Django's `compilemessages`, which needs GNU gettext. `tests/test_i18n.py` fails if `django.mo` is out of date or a German entry is empty. Role names, result codes and API error codes stay in English.
+
 ### Dependencies
 
 Direct dependencies are listed in `requirements.in` (app) and `requirements-dev.in` (tools); `requirements.txt` and `requirements-dev.txt` are the pinned lock files. To add or upgrade a library (agree on it in the team first):

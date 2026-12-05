@@ -1,0 +1,853 @@
+# German translations for BizPartnerCheck (REQ-INT-001).
+# Edit this file, then run: python manage.py compile_translations
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: accounts/api.py
+msgid "At most 100 characters."
+msgstr "Höchstens 100 Zeichen."
+
+#: accounts/api.py
+msgid "Create tokens on the API tokens page or with a web session, not with a token."
+msgstr "Erstellen Sie Tokens auf der Seite API-Tokens oder mit einer Web-Sitzung, nicht mit einem Token."
+
+#: accounts/api.py
+msgid "Give the token a name."
+msgstr "Geben Sie dem Token einen Namen."
+
+#: accounts/api.py
+msgid "Log in to use the API."
+msgstr "Melden Sie sich an, um die API zu verwenden."
+
+#: accounts/api.py
+msgid "Method not allowed."
+msgstr "Methode nicht erlaubt."
+
+#: accounts/api.py
+msgid "No active user with this ID in your organization."
+msgstr "Kein aktiver Benutzer mit dieser ID in Ihrer Organisation."
+
+#: accounts/api.py
+msgid "Only an Org Admin can create tokens for other users."
+msgstr "Nur ein Org Admin kann Tokens für andere Benutzer erstellen."
+
+#: accounts/api.py
+msgid "Only users of an organization have API tokens."
+msgstr "Nur Benutzer einer Organisation haben API-Tokens."
+
+#: accounts/api.py
+msgid "Send a JSON object."
+msgstr "Senden Sie ein JSON-Objekt."
+
+#: accounts/api.py
+msgid "Send the CSRF token in the X-CSRFToken header."
+msgstr "Senden Sie den CSRF-Token im Header X-CSRFToken."
+
+#: accounts/api.py
+msgid "Some fields are invalid."
+msgstr "Einige Felder sind ungültig."
+
+#: accounts/api.py
+msgid "Something went wrong on our side. Please try again later."
+msgstr "Bei uns ist ein Fehler aufgetreten. Bitte versuchen Sie es später erneut."
+
+#: accounts/api.py
+msgid "The expiry must be in %(year)s or earlier."
+msgstr "Das Ablaufdatum muss im Jahr %(year)s oder früher liegen."
+
+#: accounts/api.py
+msgid "The expiry must be in the future."
+msgstr "Das Ablaufdatum muss in der Zukunft liegen."
+
+#: accounts/api.py
+msgid "The request body is not valid JSON."
+msgstr "Der Anfrageinhalt ist kein gültiges JSON."
+
+#: accounts/api.py
+msgid "Token not found."
+msgstr "Token nicht gefunden."
+
+#: accounts/api.py
+msgid "Use an ISO 8601 date or date and time."
+msgstr "Verwenden Sie ein Datum oder Datum mit Uhrzeit nach ISO 8601."
+
+#: accounts/forms.py
+msgid "Expires on (optional)"
+msgstr "Läuft ab am (optional)"
+
+#: accounts/forms.py
+msgid "First name"
+msgstr "Vorname"
+
+#: accounts/forms.py
+msgid "I accept the terms of use, including that BizPartnerCheck carries no liability for my decisions"
+msgstr "Ich akzeptiere die Nutzungsbedingungen, einschließlich dessen, dass BizPartnerCheck keine Haftung für meine Entscheidungen übernimmt"
+
+#: accounts/forms.py
+msgid "Last name"
+msgstr "Nachname"
+
+#: accounts/forms.py
+msgid "Leave empty for a token that works until it is revoked. It stops working at the end of this day."
+msgstr "Leer lassen für einen Token, der bis zum Widerruf gilt. Er gilt bis zum Ende dieses Tages."
+
+#: accounts/forms.py
+msgid "Organization name"
+msgstr "Name der Organisation"
+
+#: accounts/forms.py
+msgid "Select at least one role."
+msgstr "Wählen Sie mindestens eine Rolle."
+
+#: accounts/forms.py
+msgid "The expiry date must be in %(year)s or earlier."
+msgstr "Das Ablaufdatum muss im Jahr %(year)s oder früher liegen."
+
+#: accounts/forms.py
+msgid "The expiry date must not be in the past."
+msgstr "Das Ablaufdatum darf nicht in der Vergangenheit liegen."
+
+#: accounts/forms.py
+msgid "VIES, the EU's VAT number register, reports %(vat)s as not valid. Enter your organization's own VAT number exactly as it appears on your invoices."
+msgstr "VIES, das UID-Register der EU, meldet %(vat)s als ungültig. Geben Sie die eigene UID-Nummer Ihrer Organisation genau so ein, wie sie auf Ihren Rechnungen steht."
+
+#: accounts/forms.py
+msgid "e.g. ATU12345678"
+msgstr "z. B. ATU12345678"
+
+#: accounts/forms.py
+msgid "e.g. the system that will use it, such as “ERP prod”"
+msgstr "z. B. das System, das ihn verwendet, etwa „ERP prod“"
+
+#: accounts/middleware.py
+msgid "The API token is missing, unknown, revoked or expired."
+msgstr "Der API-Token fehlt, ist unbekannt, widerrufen oder abgelaufen."
+
+#: accounts/token_views.py
+msgid "Token “%(name)s” revoked. Calls with it are rejected from now on."
+msgstr "Token „%(name)s“ widerrufen. Aufrufe damit werden ab sofort abgelehnt."
+
+#: accounts/validators.py
+msgid "Enter an EU VAT number starting with its country code, e.g. ATU12345678."
+msgstr "Geben Sie eine EU-UID-Nummer mit ihrem Länderkennzeichen ein, z. B. ATU12345678."
+
+#: accounts/validators.py
+msgid "This is not a valid %(prefix)s VAT number format."
+msgstr "Das ist kein gültiges Format für eine UID-Nummer aus %(prefix)s."
+
+#: accounts/views.py
+msgid "A pending invitation already exists for this email address."
+msgstr "Für diese E-Mail-Adresse gibt es bereits eine offene Einladung."
+
+#: accounts/views.py
+msgid "Invitation to BizPartnerCheck"
+msgstr "Einladung zu BizPartnerCheck"
+
+#: accounts/views.py
+msgid "Only Organization Admins can deactivate team members."
+msgstr "Nur Org Admins können Teammitglieder deaktivieren."
+
+#: accounts/views.py
+msgid "Only Organization Admins can delete team members."
+msgstr "Nur Org Admins können Teammitglieder löschen."
+
+#: accounts/views.py
+msgid "Only Organization Admins can edit team members."
+msgstr "Nur Org Admins können Teammitglieder bearbeiten."
+
+#: accounts/views.py
+msgid "Only Organization Admins can invite team members."
+msgstr "Nur Org Admins können Teammitglieder einladen."
+
+#: accounts/views.py
+msgid "Only Organization Admins can manage team members."
+msgstr "Nur Org Admins können Teammitglieder verwalten."
+
+#: accounts/views.py
+msgid "Only Organization Admins can reactivate team members."
+msgstr "Nur Org Admins können Teammitglieder reaktivieren."
+
+#: accounts/views.py
+msgid "This person can't be invited."
+msgstr "Diese Person kann nicht eingeladen werden."
+
+#: accounts/views.py
+msgid "You cannot deactivate the last active %(role)s."
+msgstr "Sie können den letzten aktiven %(role)s nicht deaktivieren."
+
+#: accounts/views.py
+msgid "You cannot delete the last active %(role)s."
+msgstr "Sie können den letzten aktiven %(role)s nicht löschen."
+
+#: accounts/views.py
+msgid "You cannot remove the last active %(role)s."
+msgstr "Sie können dem letzten aktiven %(role)s diese Rolle nicht entziehen."
+
+#: accounts/views.py
+msgid "You have been invited to join %(organization)s on BizPartnerCheck.\n\nAccept your invitation here:\n%(url)s\n\nThis invitation expires in 7 days."
+msgstr "Sie wurden eingeladen, %(organization)s auf BizPartnerCheck beizutreten.\n\nNehmen Sie Ihre Einladung hier an:\n%(url)s\n\nDiese Einladung läuft in 7 Tagen ab."
+
+#: accounts/views.py
+msgid "Your organization is registered, but VIES, the EU's VAT number register, could not be reached to verify your VAT number. It is marked “VAT unverified” for now."
+msgstr "Ihre Organisation ist registriert, aber VIES, das UID-Register der EU, war nicht erreichbar, um Ihre UID-Nummer zu prüfen. Sie ist vorerst als „UID nicht verifiziert“ markiert."
+
+#: checks/forms.py
+msgid "Enter a company name."
+msgstr "Geben Sie einen Firmennamen ein."
+
+#: checks/forms.py
+msgid "Enter a list of license codes."
+msgstr "Geben Sie eine Liste von Gewerbecodes ein."
+
+#: checks/forms.py
+msgid "Enter at most %(max)s characters."
+msgstr "Geben Sie höchstens %(max)s Zeichen ein."
+
+#: checks/forms.py
+msgid "Enter text."
+msgstr "Geben Sie Text ein."
+
+#: checks/forms.py
+msgid "Enter up to 6 digits and a check letter, e.g. 123456a."
+msgstr "Geben Sie bis zu 6 Ziffern und einen Prüfbuchstaben ein, z. B. 123456a."
+
+#: checks/forms.py
+msgid "This field is required."
+msgstr "Dieses Feld ist erforderlich."
+
+#: checks/listing.py
+msgid "Any check"
+msgstr "Jede Prüfung"
+
+#: checks/listing.py
+msgid "Any result"
+msgstr "Jedes Ergebnis"
+
+#: checks/listing.py
+msgid "Choose the result to look for in this check."
+msgstr "Wählen Sie das Ergebnis, nach dem in dieser Prüfung gesucht wird."
+
+#: checks/listing.py
+msgid "From (UTC)"
+msgstr "Von (UTC)"
+
+#: checks/listing.py
+msgid "The end date must not be before the start date."
+msgstr "Das Enddatum darf nicht vor dem Startdatum liegen."
+
+#: checks/listing.py
+msgid "To (UTC)"
+msgstr "Bis (UTC)"
+
+#: checks/listing.py
+msgid "Unknown sort key. Use one of: %(keys)s."
+msgstr "Unbekannter Sortierschlüssel. Verwenden Sie einen von: %(keys)s."
+
+#: checks/listing.py
+msgid "You need the Request User, Review User or Org Admin role to see checks."
+msgstr "Sie benötigen die Rolle Request User, Review User oder Org Admin, um Prüfungen zu sehen."
+
+#: checks/report.py
+msgid "Some filters are invalid."
+msgstr "Einige Filter sind ungültig."
+
+#: checks/report.py
+msgid "Some parameters are invalid."
+msgstr "Einige Parameter sind ungültig."
+
+#: checks/report.py
+msgid "Unknown parameter."
+msgstr "Unbekannter Parameter."
+
+#: checks/report.py
+msgid "You need the Request User, Review User or Org Admin role to list checks."
+msgstr "Sie benötigen die Rolle Request User, Review User oder Org Admin, um Prüfungen aufzulisten."
+
+#: checks/views.py
+msgid "No check with this ID."
+msgstr "Keine Prüfung mit dieser ID."
+
+#: checks/views.py
+msgid "Use GET to read a stored check."
+msgstr "Verwenden Sie GET, um eine gespeicherte Prüfung zu lesen."
+
+#: checks/views.py
+msgid "Use POST to start a check or GET to list checks."
+msgstr "Verwenden Sie POST, um eine Prüfung zu starten, oder GET, um Prüfungen aufzulisten."
+
+#: checks/views.py
+msgid "You have already started %(limit)d checks in the last minute. Try again in %(seconds)d s."
+msgstr "Sie haben in der letzten Minute bereits %(limit)d Prüfungen gestartet. Versuchen Sie es in %(seconds)d s erneut."
+
+#: checks/views.py
+msgid "You need the Request User role to start a check."
+msgstr "Sie benötigen die Rolle Request User, um eine Prüfung zu starten."
+
+#: templates/accounts/accept_invitation.html
+msgid "Accept Your Invitation"
+msgstr "Einladung annehmen"
+
+#: templates/accounts/accept_invitation.html
+msgid "Join %(organization)s on BizPartnerCheck as %(email)s."
+msgstr "Treten Sie %(organization)s auf BizPartnerCheck als %(email)s bei."
+
+#: templates/accounts/api_tokens.html
+msgid "Active"
+msgstr "Aktiv"
+
+#: templates/accounts/api_tokens.html
+msgid "As Org Admin you see and manage the tokens of everyone in your organization."
+msgstr "Als Org Admin sehen und verwalten Sie die Tokens aller Personen Ihrer Organisation."
+
+#: templates/accounts/api_tokens.html
+msgid "Copy it now. It is shown only this once and cannot be displayed again."
+msgstr "Kopieren Sie ihn jetzt. Er wird nur dieses eine Mal angezeigt und kann nicht erneut angezeigt werden."
+
+#: templates/accounts/api_tokens.html
+msgid "Create a token"
+msgstr "Token erstellen"
+
+#: templates/accounts/api_tokens.html
+msgid "Create token"
+msgstr "Token erstellen"
+
+#: templates/accounts/api_tokens.html
+msgid "Created"
+msgstr "Erstellt"
+
+#: templates/accounts/api_tokens.html
+msgid "Expired"
+msgstr "Abgelaufen"
+
+#: templates/accounts/api_tokens.html
+msgid "Expires"
+msgstr "Läuft ab"
+
+#: templates/accounts/api_tokens.html
+msgid "Last used"
+msgstr "Zuletzt verwendet"
+
+#: templates/accounts/api_tokens.html
+msgid "Name"
+msgstr "Name"
+
+#: templates/accounts/api_tokens.html
+msgid "New token value"
+msgstr "Neuer Token-Wert"
+
+#: templates/accounts/api_tokens.html
+msgid "No tokens yet."
+msgstr "Noch keine Tokens."
+
+#: templates/accounts/api_tokens.html
+msgid "Owner"
+msgstr "Besitzer"
+
+#: templates/accounts/api_tokens.html
+msgid "Revoke"
+msgstr "Widerrufen"
+
+#: templates/accounts/api_tokens.html
+msgid "Revoke this token? Software that uses it stops working immediately."
+msgstr "Diesen Token widerrufen? Software, die ihn verwendet, funktioniert sofort nicht mehr."
+
+#: templates/accounts/api_tokens.html
+msgid "Revoked"
+msgstr "Widerrufen"
+
+#: templates/accounts/api_tokens.html
+msgid "Starts with"
+msgstr "Beginnt mit"
+
+#: templates/accounts/api_tokens.html
+msgid "Status"
+msgstr "Status"
+
+#: templates/accounts/api_tokens.html
+msgid "Token “%(name)s” created"
+msgstr "Token „%(name)s“ erstellt"
+
+#: templates/accounts/api_tokens.html
+msgid "Tokens"
+msgstr "Tokens"
+
+#: templates/accounts/api_tokens.html
+msgid "Your software calls the BizPartnerCheck API with a token. A token has exactly the rights of its owner."
+msgstr "Ihre Software ruft die BizPartnerCheck-API mit einem Token auf. Ein Token hat genau die Rechte seines Besitzers."
+
+#: templates/accounts/api_tokens.html
+msgid "never"
+msgstr "nie"
+
+#: templates/accounts/edit_member.html
+msgid "Back to Team Members"
+msgstr "Zurück zu den Teammitgliedern"
+
+#: templates/accounts/edit_member.html
+msgid "Edit Team Member"
+msgstr "Teammitglied bearbeiten"
+
+#: templates/accounts/edit_member.html
+msgid "Editing: %(email)s"
+msgstr "Bearbeiten: %(email)s"
+
+#: templates/accounts/edit_member.html
+msgid "Save Changes"
+msgstr "Änderungen speichern"
+
+#: templates/accounts/invitation_accepted.html
+msgid "Go to the start page"
+msgstr "Zur Startseite"
+
+#: templates/accounts/invitation_accepted.html
+msgid "Invitation Accepted!"
+msgstr "Einladung angenommen!"
+
+#: templates/accounts/invitation_accepted.html
+msgid "You are now a member of your organization on BizPartnerCheck."
+msgstr "Sie sind jetzt Mitglied Ihrer Organisation auf BizPartnerCheck."
+
+#: templates/accounts/invitation_invalid.html
+msgid "Invitation Invalid"
+msgstr "Einladung ungültig"
+
+#: templates/accounts/invitation_invalid.html
+msgid "Log out and log in again with that email address."
+msgstr "Melden Sie sich ab und mit dieser E-Mail-Adresse erneut an."
+
+#: templates/accounts/invitation_invalid.html
+msgid "Please contact your organization administrator for a new invitation."
+msgstr "Bitte wenden Sie sich für eine neue Einladung an den Administrator Ihrer Organisation."
+
+#: templates/accounts/invitation_invalid.html
+msgid "This invitation is for %(email)s, and only an account with that email address that doesn't belong to an organization yet can accept it."
+msgstr "Diese Einladung gilt für %(email)s und kann nur von einem Konto mit dieser E-Mail-Adresse angenommen werden, das noch zu keiner Organisation gehört."
+
+#: templates/accounts/invitation_invalid.html
+msgid "This invitation link is invalid, expired, revoked, or has already been used."
+msgstr "Dieser Einladungslink ist ungültig, abgelaufen, widerrufen oder wurde bereits verwendet."
+
+#: templates/accounts/invite_member.html
+msgid "Invite a Team Member"
+msgstr "Teammitglied einladen"
+
+#: templates/accounts/invite_member.html
+msgid "Send Invitation"
+msgstr "Einladung senden"
+
+#: templates/accounts/register.html
+msgid "Registration is free. You (%(email)s) become the Org Admin and can invite your team afterwards."
+msgstr "Die Registrierung ist kostenlos. Sie (%(email)s) werden Org Admin und können danach Ihr Team einladen."
+
+#: templates/accounts/register.html
+msgid "read the terms"
+msgstr "Bedingungen lesen"
+
+#: templates/accounts/team_members.html
+msgid "Actions"
+msgstr "Aktionen"
+
+#: templates/accounts/team_members.html
+msgid "Are you sure you want to permanently delete this member?"
+msgstr "Möchten Sie dieses Mitglied wirklich endgültig löschen?"
+
+#: templates/accounts/team_members.html
+msgid "Deactivate"
+msgstr "Deaktivieren"
+
+#: templates/accounts/team_members.html
+msgid "Deactivated"
+msgstr "Deaktiviert"
+
+#: templates/accounts/team_members.html
+msgid "Delete"
+msgstr "Löschen"
+
+#: templates/accounts/team_members.html
+msgid "Edit"
+msgstr "Bearbeiten"
+
+#: templates/accounts/team_members.html
+msgid "Email"
+msgstr "E-Mail"
+
+#: templates/accounts/team_members.html
+msgid "Invite a new member"
+msgstr "Neues Mitglied einladen"
+
+#: templates/accounts/team_members.html
+msgid "Manage Team Members"
+msgstr "Teammitglieder verwalten"
+
+#: templates/accounts/team_members.html
+msgid "No team members found."
+msgstr "Keine Teammitglieder gefunden."
+
+#: templates/accounts/team_members.html
+msgid "Reactivate"
+msgstr "Reaktivieren"
+
+#: templates/accounts/team_members.html
+msgid "Roles"
+msgstr "Rollen"
+
+#: templates/accounts/team_members.html
+msgid "View the members of your organization."
+msgstr "Die Mitglieder Ihrer Organisation ansehen."
+
+#: templates/accounts/terms.html
+msgid "BizPartnerCheck collects information from public registers and lists and shows it to you. The information can be incomplete, out of date or temporarily unavailable. BizPartnerCheck carries no liability for its accuracy or for any decision based on it."
+msgstr "BizPartnerCheck sammelt Informationen aus öffentlichen Registern und Listen und zeigt sie Ihnen an. Die Informationen können unvollständig, veraltet oder vorübergehend nicht verfügbar sein. BizPartnerCheck übernimmt keine Haftung für ihre Richtigkeit oder für Entscheidungen, die darauf beruhen."
+
+#: templates/accounts/terms.html
+msgid "Draft – the final wording is reviewed by the customer (SRS OD-09)."
+msgstr "Entwurf – der endgültige Wortlaut wird vom Kunden geprüft (SRS OD-09)."
+
+#: templates/accounts/terms.html
+msgid "No liability"
+msgstr "Keine Haftung"
+
+#: templates/accounts/terms.html
+msgid "The decision whether to contract a business partner always remains with your organization."
+msgstr "Die Entscheidung, ob ein Geschäftspartner beauftragt wird, bleibt immer bei Ihrer Organisation."
+
+#: templates/base.html
+msgid "API tokens"
+msgstr "API-Tokens"
+
+#: templates/base.html
+msgid "Checks"
+msgstr "Prüfungen"
+
+#: templates/base.html
+msgid "Informational only; source data is not guaranteed complete or current. BizPartnerCheck carries no liability; the contracting decision remains with the customer."
+msgstr "Nur zur Information; die Quelldaten sind nicht garantiert vollständig oder aktuell. BizPartnerCheck übernimmt keine Haftung; die Entscheidung über die Beauftragung bleibt beim Kunden."
+
+#: templates/base.html
+msgid "Log out"
+msgstr "Abmelden"
+
+#: templates/base.html
+msgid "Login"
+msgstr "Anmelden"
+
+#: templates/base.html
+msgid "New check"
+msgstr "Neue Prüfung"
+
+#: templates/base.html
+msgid "Register"
+msgstr "Registrieren"
+
+#: templates/base.html
+msgid "Team"
+msgstr "Team"
+
+#: templates/base.html
+msgid "Terms of use"
+msgstr "Nutzungsbedingungen"
+
+#: templates/checks/check_form.html
+msgid "Address"
+msgstr "Adresse"
+
+#: templates/checks/check_form.html
+msgid "Austrian partners only, e.g. 123456a"
+msgstr "Nur österreichische Partner, z. B. 123456a"
+
+#: templates/checks/check_form.html
+msgid "Check a business partner"
+msgstr "Geschäftspartner prüfen"
+
+#: templates/checks/check_form.html
+msgid "Company name"
+msgstr "Firmenname"
+
+#: templates/checks/check_form.html
+msgid "Company register number (FN)"
+msgstr "Firmenbuchnummer (FN)"
+
+#: templates/checks/check_form.html
+msgid "Compared with the name registered in VIES"
+msgstr "Wird mit dem in VIES registrierten Namen verglichen"
+
+#: templates/checks/check_form.html
+msgid "E.g. your order number; shown on the result"
+msgstr "Z. B. Ihre Bestellnummer; wird beim Ergebnis angezeigt"
+
+#: templates/checks/check_form.html
+msgid "Nothing was checked."
+msgstr "Es wurde nichts geprüft."
+
+#: templates/checks/check_form.html
+msgid "Only the VAT number is required; the other fields are optional."
+msgstr "Nur die UID-Nummer ist erforderlich; die anderen Felder sind optional."
+
+#: templates/checks/check_form.html
+msgid "Please correct the fields marked below. Nothing was checked."
+msgstr "Bitte korrigieren Sie die unten markierten Felder. Es wurde nichts geprüft."
+
+#: templates/checks/check_form.html
+msgid "Required license codes"
+msgstr "Erforderliche Gewerbecodes"
+
+#: templates/checks/check_form.html
+msgid "Run check"
+msgstr "Prüfung starten"
+
+#: templates/checks/check_form.html
+msgid "Separate several codes with commas"
+msgstr "Mehrere Codes mit Kommas trennen"
+
+#: templates/checks/check_form.html
+msgid "VAT number"
+msgstr "UID-Nummer"
+
+#: templates/checks/check_form.html
+msgid "With its country prefix, e.g. ATU12345678"
+msgstr "Mit Länderkennzeichen, z. B. ATU12345678"
+
+#: templates/checks/check_form.html
+msgid "Your reference"
+msgstr "Ihre Referenz"
+
+#: templates/checks/check_list.html
+msgid "Channel"
+msgstr "Kanal"
+
+#: templates/checks/check_list.html
+msgid "Correct the filters to see the checks."
+msgstr "Korrigieren Sie die Filter, um die Prüfungen zu sehen."
+
+#: templates/checks/check_list.html
+msgid "Filter"
+msgstr "Filtern"
+
+#: templates/checks/check_list.html
+msgid "My checks"
+msgstr "Meine Prüfungen"
+
+#: templates/checks/check_list.html
+msgid "Next"
+msgstr "Weiter"
+
+#: templates/checks/check_list.html
+msgid "No checks match these filters."
+msgstr "Keine Prüfungen passen zu diesen Filtern."
+
+#: templates/checks/check_list.html
+msgid "Page %(number)s of %(pages)s"
+msgstr "Seite %(number)s von %(pages)s"
+
+#: templates/checks/check_list.html
+msgid "Previous"
+msgstr "Zurück"
+
+#: templates/checks/check_list.html
+msgid "Report of all of them:"
+msgstr "Bericht über alle:"
+
+#: templates/checks/check_list.html
+msgid "Request ID"
+msgstr "Anfrage-ID"
+
+#: templates/checks/check_list.html
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+#: templates/checks/check_list.html
+msgid "Results"
+msgstr "Ergebnisse"
+
+#: templates/checks/check_list.html
+msgid "You haven't started any checks yet."
+msgstr "Sie haben noch keine Prüfungen gestartet."
+
+#: templates/checks/check_list.html
+msgid "You see the checks you started yourself."
+msgstr "Sie sehen die Prüfungen, die Sie selbst gestartet haben."
+
+#: templates/checks/check_list.html
+msgid "Your organization has no checks yet."
+msgstr "Ihre Organisation hat noch keine Prüfungen."
+
+#: templates/checks/check_list.html
+msgid "%(total)s check found."
+msgid_plural "%(total)s checks found."
+msgstr[0] "%(total)s Prüfung gefunden."
+msgstr[1] "%(total)s Prüfungen gefunden."
+
+#: templates/checks/check_list.html
+msgid "printable page"
+msgstr "Druckansicht"
+
+#: templates/checks/report.html
+msgid "All checks passed"
+msgstr "Alle Prüfungen bestanden"
+
+#: templates/checks/report.html
+msgid "Back to the checks"
+msgstr "Zurück zu den Prüfungen"
+
+#: templates/checks/report.html
+msgid "Check report"
+msgstr "Prüfbericht"
+
+#: templates/checks/report.html
+msgid "Completed (UTC)"
+msgstr "Abgeschlossen (UTC)"
+
+#: templates/checks/report.html
+msgid "Covers"
+msgstr "Umfasst"
+
+#: templates/checks/report.html
+msgid "Filters"
+msgstr "Filter"
+
+#: templates/checks/report.html
+msgid "Generated (UTC)"
+msgstr "Erstellt (UTC)"
+
+#: templates/checks/report.html
+msgid "Licenses"
+msgstr "Gewerbeberechtigungen"
+
+#: templates/checks/report.html
+msgid "Organization"
+msgstr "Organisation"
+
+#: templates/checks/report.html
+msgid "Partner"
+msgstr "Partner"
+
+#: templates/checks/report.html
+msgid "Print"
+msgstr "Drucken"
+
+#: templates/checks/report.html
+msgid "Received (UTC)"
+msgstr "Eingegangen (UTC)"
+
+#: templates/checks/report.html
+msgid "Reference"
+msgstr "Referenz"
+
+#: templates/checks/report.html
+msgid "Requested by"
+msgstr "Angefragt von"
+
+#: templates/checks/report.html
+msgid "Some filters are invalid; nothing was listed."
+msgstr "Einige Filter sind ungültig; es wurde nichts aufgelistet."
+
+#: templates/checks/report.html
+msgid "Sorted by"
+msgstr "Sortiert nach"
+
+#: templates/checks/report.html
+msgid "all checks of the organization"
+msgstr "alle Prüfungen der Organisation"
+
+#: templates/checks/report.html
+msgid "no"
+msgstr "nein"
+
+#: templates/checks/report.html
+msgid "none – all checks"
+msgstr "keine – alle Prüfungen"
+
+#: templates/checks/report.html
+msgid "only the checks you started yourself"
+msgstr "nur die Prüfungen, die Sie selbst gestartet haben"
+
+#: templates/checks/report.html
+msgid "stale"
+msgstr "veraltet"
+
+#: templates/checks/report.html
+msgid "yes"
+msgstr "ja"
+
+#: templates/checks/result.html
+msgid "API token"
+msgstr "API-Token"
+
+#: templates/checks/result.html
+msgid "All checks"
+msgstr "Alle Prüfungen"
+
+#: templates/checks/result.html
+msgid "All checks passed:"
+msgstr "Alle Prüfungen bestanden:"
+
+#: templates/checks/result.html
+msgid "Check"
+msgstr "Prüfung"
+
+#: templates/checks/result.html
+msgid "Data timestamp (UTC)"
+msgstr "Datenstand (UTC)"
+
+#: templates/checks/result.html
+msgid "Details"
+msgstr "Details"
+
+#: templates/checks/result.html
+msgid "Partner check"
+msgstr "Partnerprüfung"
+
+#: templates/checks/result.html
+msgid "Reason"
+msgstr "Grund"
+
+#: templates/checks/result.html
+msgid "Request"
+msgstr "Anfrage"
+
+#: templates/checks/result.html
+msgid "Result"
+msgstr "Ergebnis"
+
+#: templates/checks/result.html
+msgid "Source"
+msgstr "Quelle"
+
+#: templates/checks/result.html
+msgid "Stale"
+msgstr "Veraltet"
+
+#: templates/checks/result.html
+msgid "a summary, not a decision"
+msgstr "eine Zusammenfassung, keine Entscheidung"
+
+#: templates/checks/result.html
+msgid "not stored for requests made before this summary was recorded"
+msgstr "nicht gespeichert für Anfragen, die vor Einführung dieser Zusammenfassung gestellt wurden"
+
+#: templates/checks/result.html
+msgid "user deleted"
+msgstr "Benutzer gelöscht"
+
+#: templates/home.html
+msgid "BizPartnerCheck runs the due-diligence checks an Austrian construction company needs before contracting a partner and keeps every result as evidence."
+msgstr "BizPartnerCheck führt die Prüfungen durch, die ein österreichisches Bauunternehmen vor der Beauftragung eines Partners braucht, und bewahrt jedes Ergebnis als Nachweis auf."
+
+#: templates/home.html
+msgid "Check your business partners automatically"
+msgstr "Prüfen Sie Ihre Geschäftspartner automatisch"
+
+#: templates/home.html
+msgid "Register your organization"
+msgstr "Organisation registrieren"
+
+#: templates/home.html
+msgid "Register your organization for free"
+msgstr "Registrieren Sie Ihre Organisation kostenlos"
+
+#: templates/home.html
+msgid "Your account doesn't belong to an organization yet. Register yours, or open the invitation link from your email."
+msgstr "Ihr Konto gehört noch zu keiner Organisation. Registrieren Sie Ihre Organisation oder öffnen Sie den Einladungslink aus Ihrer E-Mail."
