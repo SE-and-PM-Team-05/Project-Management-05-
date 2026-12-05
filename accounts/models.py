@@ -43,7 +43,14 @@ class Organization(models.Model):
         help_text="When VIES confirmed the VAT number at registration. Empty means “VAT unverified”.",
     )
     terms_accepted_at = models.DateTimeField()
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField("registered", auto_now_add=True)
+    # REQ-FUNC-014: set by the Super Admin. While it is off, the organization's users can't log in and its API
+    # tokens are rejected; nothing is deleted or revoked, so reactivating brings everything back.
+    is_active = models.BooleanField(
+        "active",
+        default=True,
+        help_text="Untick to deactivate the organization: its users can't log in and its API tokens are rejected.",
+    )
 
     def __str__(self):
         return self.name
@@ -90,6 +97,15 @@ class User(AbstractUser):
             # (REQ-FUNC-023). Deleting a user deletes the tokens through the foreign key. QuerySet.update() skips
             # save(), so the Bearer token lookup checks user.is_active as well.
             self.api_tokens.filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
+
+    @property
+    def can_log_in(self):
+        """Active, and in an active organization or in none (REQ-FUNC-010, REQ-FUNC-014).
+
+        Decides Keycloak logins, open web sessions and API tokens, so deactivating a user or their whole
+        organization takes effect on the very next request.
+        """
+        return self.is_active and (self.organization is None or self.organization.is_active)
 
     @property
     def can_view_organization_requests(self):

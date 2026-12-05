@@ -25,6 +25,7 @@ from checks.results import (
     utc_now,
 )
 from checks.runner import run_checks
+from checks.sources.bmf import normalize_fn
 from checks.sources.firmenbuch import (
     EXTRACT_NS,
     FIRMENBUCH_URL,
@@ -32,7 +33,6 @@ from checks.sources.firmenbuch import (
     SEARCH_NS,
     FirmenbuchAdapter,
     postcode_of,
-    register_fn,
 )
 from checks.sources.registry import validate
 
@@ -385,7 +385,7 @@ def test_req_func_035_search_hit_not_in_register_is_dropped_not_false():
 
 def test_req_func_035_fn_is_written_without_leading_zeros():
     """REQ-FUNC-035: the search writes "088983h", the extract "88983 h"; both are reported as "88983h"."""
-    assert register_fn("088983h") == register_fn("FN 88983 h") == "88983h"
+    assert normalize_fn("088983h") == normalize_fn("FN 88983 h") == "88983h"
 
 
 def test_req_maint_003_adapter_fits_the_registry():
