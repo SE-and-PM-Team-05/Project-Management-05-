@@ -20,6 +20,9 @@ class SourceAdapter:
     #: Names of the checks this adapter answers, e.g. ("vatValid", "nameMatchesVat"). Each check name
     #: belongs to exactly one adapter.
     checks = ()
+    #: Sources whose results this adapter needs, e.g. ("VIES",). It starts once each of them has answered,
+    #: failed or run out of time, and gets what they pass on (`pass_on`). The registry rejects cycles.
+    depends_on = ()
 
     def applies_to(self, partner):
         """Whether the source is asked at all; otherwise its checks are NOT_APPLICABLE (REQ-FUNC-038)."""
@@ -34,6 +37,13 @@ class SourceAdapter:
         calling adapter code for that.
         """
         raise NotImplementedError
+
+    def pass_on(self, results):
+        """Partner fields this source's results give the sources that depend on it, e.g. {"vies_name": ...}.
+
+        Only called when the source answered; the allowed fields are listed in checks.results.PASSED_ON.
+        """
+        return {}
 
     # Helpers, so every adapter reports results the same way.
 

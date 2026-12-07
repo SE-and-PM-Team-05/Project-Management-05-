@@ -142,11 +142,6 @@ def _call(soap_xml, expected, key, deadline):
 # --- Reading responses (by local names, see the module docstring) ---
 
 
-def register_fn(value):
-    """The FN without spaces, "FN" prefix and leading zeros: "088983h" and "88983 h" are both "88983h"."""
-    return normalize_fn(value).lstrip("0")
-
-
 def _local(name):
     return name.rsplit("}", 1)[-1]
 
@@ -201,7 +196,7 @@ def parse_extract(answer, fn):
     company = _child(answer, "FIRMA")
     if company is None:
         return None
-    details = {"companyRegisterNumber": register_fn(_attribute(answer, "FNR") or fn)}
+    details = {"companyRegisterNumber": normalize_fn(_attribute(answer, "FNR") or fn)}
     names = _current(_children(company, "FI_DKZ02"))
     name = " ".join(_text(b) for b in _children(names[0], "BEZEICHNUNG") if _text(b)) if names else ""
     if name:
@@ -227,7 +222,7 @@ def parse_search(answer):
     """The hits of a SUCHEFIRMARESPONSE: companyRegisterNumber, registeredName and legalForm of each."""
     return [
         {
-            "companyRegisterNumber": register_fn(_text(_child(result, "FNR"))),
+            "companyRegisterNumber": normalize_fn(_text(_child(result, "FNR"))),
             "registeredName": " ".join(_text(n) for n in _children(result, "NAME") if _text(n)),
             "legalForm": _code_text(_child(result, "RECHTSFORM")),
         }
@@ -253,9 +248,18 @@ def today_in_vienna():
 class FirmenbuchAdapter(SourceAdapter):
     source = "Firmenbuch"
     checks = ("inCompanyRegister",)
+    # Without an FN it searches by the name VIES returns (REQ-FUNC-035, REQ-FUNC-039).
+    depends_on = ("VIES",)
 
     def applies_to(self, partner):
         return is_austrian(partner)
+
+    def pass_on(self, results):
+        """The FN of the one active company found, for BMF and GISA (SCRUM-96); nothing when it's unclear."""
+        [result] = results
+        if result.result == TRUE:
+            return {"firmenbuch_fn": result.details.get("companyRegisterNumber", "")}
+        return {}
 
     def run(self, partner, deadline):
         key = api_key()
@@ -263,7 +267,7 @@ class FirmenbuchAdapter(SourceAdapter):
             return self.unavailable("NOT_CONFIGURED")
         try:
             if partner.company_register_number:
-                return [self._by_fn(register_fn(partner.company_register_number), key, deadline)]
+                return [self._by_fn(normalize_fn(partner.company_register_number), key, deadline)]
             return [self._by_name(partner, key, deadline)]
         except SourceUnavailable as error:
             return self.unavailable(error.code)
