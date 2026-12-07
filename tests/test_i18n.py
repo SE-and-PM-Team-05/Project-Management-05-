@@ -1,6 +1,8 @@
 """SCRUM-36: the app in German or English."""
 
+import json
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from django.conf import settings
 from django.urls import reverse
@@ -59,3 +61,17 @@ def test_every_german_entry_is_translated():
     """REQ-INT-001: no German entry is left empty, so no English text shows up on a German page."""
     entries = parse_po(PO.read_text(encoding="utf-8"))
     assert [msgid for msgid, msgstr in entries.items() if msgid and not all(msgstr.split("\0"))] == []
+
+
+def test_keycloak_pages_open_in_the_apps_language(client, db):
+    """REQ-INT-001: Keycloak gets the app's language; the realm offers German, so its pages and emails can be German."""
+    location = client.get(reverse("oidc_authentication_init"), HTTP_ACCEPT_LANGUAGE="de-AT")["Location"]
+    assert parse_qs(urlsplit(location).query)["ui_locales"] == ["de"]
+    client.cookies[settings.LANGUAGE_COOKIE_NAME] = "en"
+    location = client.get(reverse("oidc_authentication_init"), HTTP_ACCEPT_LANGUAGE="de-AT")["Location"]
+    assert parse_qs(urlsplit(location).query)["ui_locales"] == ["en"]
+
+    realm_file = Path(settings.BASE_DIR) / "keycloak" / "bizpartnercheck-realm.json"
+    realm = json.loads(realm_file.read_text(encoding="utf-8"))
+    assert realm["internationalizationEnabled"] is True
+    assert set(realm["supportedLocales"]) == {"en", "de"}

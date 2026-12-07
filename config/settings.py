@@ -147,6 +147,7 @@ OIDC_OP_LOGOUT_ENDPOINT = f"{KEYCLOAK_REALM_URL}/protocol/openid-connect/logout"
 # Logging out of the app also ends the Keycloak session; the stored ID token lets Keycloak skip its confirmation page.
 OIDC_OP_LOGOUT_URL_METHOD = "accounts.backends.keycloak_logout_url"
 OIDC_STORE_ID_TOKEN = True
+OIDC_AUTHENTICATE_CLASS = "accounts.views.KeycloakLoginView"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

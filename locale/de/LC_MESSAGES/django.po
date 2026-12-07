@@ -294,6 +294,11 @@ msgstr "Einladung annehmen"
 msgid "Join %(organization)s on BizPartnerCheck as %(email)s."
 msgstr "Treten Sie %(organization)s auf BizPartnerCheck als %(email)s bei."
 
+#: templates/accounts/accept_invitation.html
+#, python-format
+msgid "Join %(organization)s"
+msgstr "%(organization)s beitreten"
+
 #: templates/accounts/api_tokens.html
 msgid "Active"
 msgstr "Aktiv"
