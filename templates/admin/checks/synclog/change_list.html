@@ -1,0 +1,14 @@
+{% extends "admin/change_list.html" %}
+{% comment %}A button to start a BMF sync now (REQ-FUNC-074); the run adds its own row to this log.{% endcomment %}
+
+{% block object-tools-items %}
+  {% if request.user.is_superuser %}
+    <li>
+      <form method="post" action="{% url 'admin:checks_synclog_start_sync' %}">
+        {% csrf_token %}
+        <button type="submit" class="button">Start BMF sync now</button>
+      </form>
+    </li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}
