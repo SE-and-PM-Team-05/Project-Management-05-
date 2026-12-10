@@ -32,7 +32,11 @@ class KeycloakBackend(OIDCAuthenticationBackend):
     def authenticate(self, request, **kwargs):
         # Members of a deactivated organization are refused at login too (REQ-FUNC-014).
         user = super().authenticate(request, **kwargs)
-        return user if user and user.can_log_in else None
+        if user and not user.can_log_in:
+            # Lets the audit log name the refused account in its failed-login entry (audit/signals.py).
+            request.audit_refused_user = user
+            return None
+        return user
 
     def get_user(self, user_id):
         # Unlike Django's own backend, the library doesn't check is_active, so a deactivated member's open session

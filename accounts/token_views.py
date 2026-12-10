@@ -7,6 +7,8 @@ from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
+from audit import log as audit
+
 from .forms import ApiTokenForm
 from .models import ApiToken
 from .tokens import can_manage_tokens, end_of_day, possible_owners, visible_tokens
@@ -27,6 +29,7 @@ def api_tokens(request):
         new_token, new_value = ApiToken.issue(
             data["owner"], data["name"], created_by=request.user, expires_at=expires_at
         )
+        audit.record_token_created(request.user, new_token)
         form = ApiTokenForm(owners=owners, initial={"owner": request.user})
 
     response = render(
@@ -53,7 +56,8 @@ def revoke_api_token(request, token_id):
     token = visible_tokens(request.user).filter(pk=token_id).first()
     if token is None:
         raise Http404
-    token.revoke()
+    if token.revoke():
+        audit.record_token_revoked(request.user, token)
     messages.success(
         request, _("Token “%(name)s” revoked. Calls with it are rejected from now on.") % {"name": token.name}
     )

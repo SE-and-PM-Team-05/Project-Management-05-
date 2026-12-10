@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load i18n tz %}
+{% comment %}
+REQ-FUNC-062 (SCRUM-34): the organization's audit log for its Org Admins, newest first, with filters and paging.
+{% endcomment %}
+{% block title %}{% translate "Audit log" %} – BizPartnerCheck{% endblock %}
+{% block content %}
+<style>
+  body { max-width: 72rem; }
+  .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0 1rem; }
+  .filters label { margin-top: .5rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin-top: 1.5rem; }
+  th, td { border: 1px solid #ccc; padding: .3rem .5rem; text-align: left; vertical-align: top; }
+  .pages { margin-top: 1rem; }
+  .pages a, .pages span { margin-right: 1rem; }
+</style>
+
+<h1>{% translate "Audit log" %}</h1>
+<p>{% translate "Who did what in your organization: logins, changes to members and roles, API tokens, every API request and deletions." %}</p>
+
+<form method="get">
+  <div class="filters">
+    {% for field in form %}
+      <div>
+        {{ field.label_tag }}
+        {{ field }}
+        {{ field.errors }}
+      </div>
+    {% endfor %}
+  </div>
+  {{ form.non_field_errors }}
+  <button type="submit">{% translate "Filter" %}</button>
+  <a class="button" href="{% url 'audit_log' %}">{% translate "Reset" %}</a>
+</form>
+
+{% if page is None %}
+  <p>{% translate "Correct the filters to see the entries." %}</p>
+{% else %}
+  <p>{% blocktranslate count total=page.paginator.count %}{{ total }} entry found.{% plural %}{{ total }} entries found.{% endblocktranslate %}</p>
+  <table>
+    <thead>
+      <tr>
+        <th>{% translate "Time (UTC)" %}</th>
+        <th>{% translate "User" %}</th>
+        <th>{% translate "Action" %}</th>
+        <th>{% translate "Details" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in page %}
+        <tr>
+          <td>{{ entry.created_at|utc|date:"Y-m-d H:i:s" }}</td>
+          <td>{{ entry.actor_email|default:"–" }}</td>
+          <td>{{ entry.get_action_display }}</td>
+          <td>{{ entry.description }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4">{% translate "No entries match these filters." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if page.has_other_pages %}
+    <nav class="pages">
+      {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">{% translate "Previous" %}</a>{% endif %}
+      <span>{% blocktranslate with number=page.number pages=page.paginator.num_pages %}Page {{ number }} of {{ pages }}{% endblocktranslate %}</span>
+      {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">{% translate "Next" %}</a>{% endif %}
+    </nav>
+  {% endif %}
+{% endif %}
+{% endblock %}

@@ -82,12 +82,16 @@ INSTALLED_APPS = [
     "mozilla_django_oidc",
     "accounts",
     "checks",
+    "audit",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    # Outside everything that can answer an API call (CSRF, password change, tokens, views), so every call under /api/
+    # is audited with the status the client got (REQ-FUNC-061).
+    "audit.middleware.ApiAuditMiddleware",
     # German or English from the language switch (cookie), else the browser's Accept-Language (REQ-INT-001).
     "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",

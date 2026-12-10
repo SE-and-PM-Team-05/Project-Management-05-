@@ -14,6 +14,8 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 from mozilla_django_oidc.views import OIDCAuthenticationRequestView
 
+from audit import log as audit
+
 from .forms import InvitationForm, MemberEditForm, RegistrationForm
 from .models import Invitation, User
 
@@ -55,6 +57,9 @@ def register(request):
 
     if request.method == "POST" and form.is_valid():
         organization = form.save(request.user)
+        if organization:
+            request.user.refresh_from_db()
+            audit.record_organization_registered(request.user)
         if organization and organization.vat_unverified:
             messages.warning(
                 request,
@@ -139,6 +144,7 @@ def invite_member(request):
                 recipient_list=[email],
                 fail_silently=False,
             )
+            audit.record_invitation_sent(request.user, invitation)
 
             return redirect("team_members")
 
@@ -181,6 +187,7 @@ def accept_invitation(request, token):
 
             invitation.accepted_at = timezone.now()
             invitation.save(update_fields=["accepted_at"])
+            audit.record_member_joined(user)
 
             return render(request, "accounts/invitation_accepted.html")
 
@@ -223,6 +230,7 @@ def edit_member(request, member_id):
             )
             return redirect("team_members")
 
+        before = audit.member_state(member)
         member.first_name = data["first_name"]
         member.last_name = data["last_name"]
         member.is_org_admin = data["is_org_admin"]
@@ -230,6 +238,7 @@ def edit_member(request, member_id):
         member.is_review_user = data["is_review_user"]
 
         member.save()
+        audit.record_member_update(request.user, before, member)
 
         return redirect("team_members")
 
@@ -265,8 +274,10 @@ def deactivate_member(request, member_id):
         return redirect("team_members")
 
     if member.is_active:
+        before = audit.member_state(member)
         member.is_active = False
         member.save(update_fields=["is_active"])
+        audit.record_member_update(request.user, before, member)
 
     return redirect("team_members")
 
@@ -284,8 +295,10 @@ def reactivate_member(request, member_id):
         organization=request.user.organization,
     )
 
+    before = audit.member_state(member)
     member.is_active = True
     member.save(update_fields=["is_active"])
+    audit.record_member_update(request.user, before, member)
 
     return redirect("team_members")
 
@@ -314,6 +327,7 @@ def delete_member(request, member_id):
         )
         return redirect("team_members")
 
+    audit.record_member_deleted(request.user, member)
     member.delete()
 
     return redirect("team_members")
