@@ -97,7 +97,10 @@ def invite_member(request):
         if User.objects.filter(email__iexact=email).exclude(organization=None, is_superuser=False).exists():
             form.add_error(
                 "email",
-                _("This person can't be invited."),
+                _(
+                    "This email address already belongs to an account in an organization, so it can't be invited. "
+                    "Use another email address."
+                ),
             )
 
         elif Invitation.objects.filter(

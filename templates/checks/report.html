@@ -46,7 +46,7 @@ UNKNOWN keeps its reason and is never shown as a pass or a fail (SRS 3.2.4).
     <dt>{% translate "Checks" %}</dt><dd>{{ report.count }}</dd>
   </dl>
 
-  <table>
+  <div class="table-scroll"><table>
     <thead>
       <tr>
         <th>{% translate "Received (UTC)" %}</th>
@@ -92,7 +92,7 @@ UNKNOWN keeps its reason and is never shown as a pass or a fail (SRS 3.2.4).
         <tr><td colspan="7">{% translate "No checks match these filters." %}</td></tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   <p><em>{{ report.disclaimer }}</em></p>
 {% endif %}
 {% endblock %}
