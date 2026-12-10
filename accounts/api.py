@@ -15,6 +15,7 @@ from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.translation import gettext as _
 from django.views.decorators.csrf import csrf_exempt
 
+from audit import log as audit
 from checks.results import format_utc
 from checks.views import api_error, csrf_failure
 
@@ -119,6 +120,7 @@ def create_token(request):
         return api_error(400, "INVALID_INPUT", _("Some fields are invalid."), errors)
 
     token, value = ApiToken.issue(owner, name.strip(), created_by=request.user, expires_at=expires_at)
+    audit.record_token_created(request.user, token)
     body = token_json(token)
     body["token"] = value  # the only time the full value leaves the server (REQ-FUNC-022)
     response = JsonResponse(body, status=201)
@@ -154,5 +156,6 @@ def revoke_token(request, token_id):
     token = visible_tokens(request.user).filter(pk=token_id).first()
     if token is None:
         return api_error(404, "NOT_FOUND", _("Token not found."))
-    token.revoke()
+    if token.revoke():
+        audit.record_token_revoked(request.user, token)
     return HttpResponse(status=204)

@@ -10,6 +10,7 @@ TEAM = reverse("team_members")
 TOKENS = reverse("api_tokens")
 TERMS = reverse("terms")
 NEW_CHECK = reverse("check_form")
+AUDIT = reverse("audit_log")
 
 
 def menu_page(client, user):
@@ -20,9 +21,9 @@ def menu_page(client, user):
 @pytest.mark.parametrize(
     "roles, linked, not_linked",
     [
-        ({"is_request_user": True}, [TOKENS, NEW_CHECK], [TEAM]),
-        ({"is_review_user": True}, [TOKENS], [TEAM, NEW_CHECK]),
-        ({"is_org_admin": True}, [TOKENS, TEAM], [NEW_CHECK]),
+        ({"is_request_user": True}, [TOKENS, NEW_CHECK], [TEAM, AUDIT]),
+        ({"is_review_user": True}, [TOKENS], [TEAM, NEW_CHECK, AUDIT]),
+        ({"is_org_admin": True}, [TOKENS, TEAM, AUDIT], [NEW_CHECK]),
     ],
     ids=["request-user", "review-user", "org-admin"],
 )
@@ -44,6 +45,7 @@ def test_user_without_organization_sees_no_organization_pages(client, db):
     page = menu_page(client, user)
     assert f'href="{TEAM}"' not in page
     assert f'href="{TOKENS}"' not in page
+    assert f'href="{AUDIT}"' not in page
     assert f'href="{reverse("register")}"' in page  # the page they can use, linked from the home page
 
 

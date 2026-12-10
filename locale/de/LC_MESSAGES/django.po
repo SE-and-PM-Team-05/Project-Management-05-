@@ -856,3 +856,195 @@ msgstr "Registrieren Sie Ihre Organisation kostenlos"
 #: templates/home.html
 msgid "Your account doesn't belong to an organization yet. Register yours, or open the invitation link from your email."
 msgstr "Ihr Konto gehört noch zu keiner Organisation. Registrieren Sie Ihre Organisation oder öffnen Sie den Einladungslink aus Ihrer E-Mail."
+
+#: audit/log.py
+msgid "no role"
+msgstr "keine Rolle"
+
+#: audit/log.py
+msgid "Logged in with Keycloak"
+msgstr "Mit Keycloak angemeldet"
+
+#: audit/log.py
+msgid "Logged in on the admin site"
+msgstr "Auf der Admin-Seite angemeldet"
+
+#: audit/log.py
+msgid "Login with Keycloak failed"
+msgstr "Anmeldung mit Keycloak fehlgeschlagen"
+
+#: audit/log.py
+msgid "Login on the admin site failed"
+msgstr "Anmeldung auf der Admin-Seite fehlgeschlagen"
+
+#: audit/log.py
+msgid "account or organization deactivated"
+msgstr "Konto oder Organisation deaktiviert"
+
+#: audit/log.py
+msgid "Registered the organization and got the roles %(roles)s"
+msgstr "Organisation registriert und die Rollen %(roles)s erhalten"
+
+#: audit/log.py
+msgid "Invited %(email)s as %(roles)s"
+msgstr "%(email)s als %(roles)s eingeladen"
+
+#: audit/log.py
+msgid "Joined the organization as %(roles)s"
+msgstr "Der Organisation als %(roles)s beigetreten"
+
+#: audit/log.py
+msgid "roles %(before)s → %(after)s"
+msgstr "Rollen %(before)s → %(after)s"
+
+#: audit/log.py
+msgid "name changed"
+msgstr "Name geändert"
+
+#: audit/log.py
+msgid "moved to another organization"
+msgstr "in eine andere Organisation verschoben"
+
+#: audit/log.py
+msgid "Changed %(email)s: %(changes)s"
+msgstr "%(email)s geändert: %(changes)s"
+
+#: audit/log.py
+msgid "Deactivated %(email)s"
+msgstr "%(email)s deaktiviert"
+
+#: audit/log.py
+msgid "Reactivated %(email)s"
+msgstr "%(email)s reaktiviert"
+
+#: audit/log.py
+msgid "Deleted %(email)s"
+msgstr "%(email)s gelöscht"
+
+#: audit/log.py
+msgid "Created API token %(token)s for %(owner)s"
+msgstr "API-Token %(token)s für %(owner)s erstellt"
+
+#: audit/log.py
+msgid "Revoked API token %(token)s of %(owner)s"
+msgstr "API-Token %(token)s von %(owner)s widerrufen"
+
+#: audit/log.py
+msgid "%(call)s with API token %(token)s"
+msgstr "%(call)s mit API-Token %(token)s"
+
+#: audit/log.py
+msgid "%(call)s with a web session"
+msgstr "%(call)s mit Web-Sitzung"
+
+#: audit/log.py
+msgid "%(call)s without login"
+msgstr "%(call)s ohne Anmeldung"
+
+#: audit/log.py
+msgid "Deleted %(count)s check received from %(start)s to %(end)s"
+msgid_plural "Deleted %(count)s checks received from %(start)s to %(end)s"
+msgstr[0] "%(count)s Prüfung gelöscht, eingegangen von %(start)s bis %(end)s"
+msgstr[1] "%(count)s Prüfungen gelöscht, eingegangen von %(start)s bis %(end)s"
+
+#: audit/models.py
+msgid "Successful login"
+msgstr "Erfolgreiche Anmeldung"
+
+#: audit/models.py
+msgid "Failed login"
+msgstr "Fehlgeschlagene Anmeldung"
+
+#: audit/models.py
+msgid "Organization registered"
+msgstr "Organisation registriert"
+
+#: audit/models.py
+msgid "Invitation sent"
+msgstr "Einladung gesendet"
+
+#: audit/models.py
+msgid "Member joined"
+msgstr "Mitglied beigetreten"
+
+#: audit/models.py
+msgid "Member changed"
+msgstr "Mitglied geändert"
+
+#: audit/models.py
+msgid "Member deactivated"
+msgstr "Mitglied deaktiviert"
+
+#: audit/models.py
+msgid "Member reactivated"
+msgstr "Mitglied reaktiviert"
+
+#: audit/models.py
+msgid "Member deleted"
+msgstr "Mitglied gelöscht"
+
+#: audit/models.py
+msgid "API token created"
+msgstr "API-Token erstellt"
+
+#: audit/models.py
+msgid "API token revoked"
+msgstr "API-Token widerrufen"
+
+#: audit/models.py
+msgid "API request"
+msgstr "API-Anfrage"
+
+#: audit/models.py
+msgid "Checks deleted"
+msgstr "Prüfungen gelöscht"
+
+#: audit/views.py
+msgid "Action"
+msgstr "Aktion"
+
+#: audit/views.py
+msgid "Any action"
+msgstr "Jede Aktion"
+
+#: audit/views.py
+msgid "User"
+msgstr "Benutzer"
+
+#: audit/views.py
+msgid "Concerns"
+msgstr "Betrifft"
+
+#: audit/views.py
+msgid "Part of a member's email or a token's name"
+msgstr "Teil der E-Mail-Adresse eines Mitglieds oder des Namens eines Tokens"
+
+#: audit/views.py
+msgid "Only Organization Admins can see the audit log."
+msgstr "Nur Org Admins können das Audit-Protokoll sehen."
+
+#: templates/audit/audit_log.html
+msgid "Audit log"
+msgstr "Audit-Protokoll"
+
+#: templates/audit/audit_log.html
+msgid "Who did what in your organization: logins, changes to members and roles, API tokens, every API request and deletions."
+msgstr "Wer in Ihrer Organisation was getan hat: Anmeldungen, Änderungen an Mitgliedern und Rollen, API-Tokens, jede API-Anfrage und Löschungen."
+
+#: templates/audit/audit_log.html
+msgid "Correct the filters to see the entries."
+msgstr "Korrigieren Sie die Filter, um die Einträge zu sehen."
+
+#: templates/audit/audit_log.html
+msgid "%(total)s entry found."
+msgid_plural "%(total)s entries found."
+msgstr[0] "%(total)s Eintrag gefunden."
+msgstr[1] "%(total)s Einträge gefunden."
+
+#: templates/audit/audit_log.html
+msgid "Time (UTC)"
+msgstr "Zeit (UTC)"
+
+#: templates/audit/audit_log.html
+msgid "No entries match these filters."
+msgstr "Keine Einträge passen zu diesen Filtern."

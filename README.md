@@ -18,6 +18,8 @@ Review Users and Org Admins see their organization's stored checks on the **Chec
 
 The Super Admin manages organizations under `/admin/` → Organizations (**SCRUM-35**, REQ-FUNC-014): the list shows each organization's registration date and number of checks, and the actions *Deactivate* and *Reactivate* switch an organization off and on. While it is deactivated, its users can't log in, open sessions end on the next click and its API tokens get `401`; nothing is deleted, so reactivating brings it all back. Deleting an organization deletes its users, their tokens, its invitations and all its check requests. The Super Admin never sees what a check request contains (REQ-FUNC-063): there is no admin page for check requests, and the delete page shows only how many records go.
 
+Org Admins see who did what in their organization on the **Audit log** page (`/audit/`), newest first, filtered by UTC date range, action, acting user and what an action concerns (a member's email or a token's name), 50 per page (**SCRUM-34**, REQ-FUNC-061, REQ-FUNC-062). It records logins (successful and failed, also for deactivated accounts), registering the organization, invitations, members joining, role and name changes, deactivating, reactivating and deleting members (also when the Super Admin does it under `/admin/`), creating and revoking API tokens, every call under `/api/` with method, path, status and token (also rejected calls, and calls with a revoked token, which count for the token owner's organization) and deleted checks (count and date range). Entries never hold passwords, token values, query strings, request bodies or what a check contained, and they can't be changed (REQ-SEC-007). Actions that belong to no organization – the Super Admin's own logins, a failed login or an API call matching no account – are stored without an organization and shown to nobody in the app. The code is in the `audit` app; `audit/log.py` is the one place that writes entries.
+
 ## Run it locally
 
 You need Python 3.14, PostgreSQL and git.
@@ -293,6 +295,8 @@ Every endpoint needs an API token or a logged-in web session (REQ-INT-011).
 - **Web session (for trying things in the browser):** log in and send the CSRF token in the `X-CSRFToken` header for `POST` and `DELETE`.
 
 The token is checked against the database on every call, so a revoked or expired token, or a token of a deactivated or deleted user, gets **401 `INVALID_TOKEN`** on the very next call (REQ-FUNC-023 asks for 60 s). The answer is the same for every reason, with the header `WWW-Authenticate: Bearer error="invalid_token"`. If the `Authorization` header is sent, it alone decides: a bad token is 401 even if the caller is also logged in. Tokens work only under `/api/`; they never log anybody into the web pages. The first 8 characters shown in the token list are not enough to authenticate.
+
+Every call under `/api/`, including rejected ones, is recorded in the organization's audit log with method, path (without the query string), status and the token's name (REQ-FUNC-061); bodies and token values are never stored.
 
 ```bash
 curl -X POST https://<your-service>.onrender.com/api/v1/checks \

@@ -3,6 +3,8 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.db.models import Count
 from django.utils.text import capfirst
 
+from audit import log as audit
+
 from .models import Organization, User
 
 
@@ -19,6 +21,22 @@ class UserAdmin(BaseUserAdmin):
         ("Important dates", {"fields": ["last_login", "date_joined"]}),
     ]
     add_fieldsets = [(None, {"classes": ["wide"], "fields": ["email", "password1", "password2"]})]
+
+    # Role and user changes made here show up in the organization's audit log too (REQ-FUNC-061).
+    def save_model(self, request, obj, form, change):
+        before = audit.member_state(User.objects.get(pk=obj.pk)) if change else None
+        super().save_model(request, obj, form, change)
+        if before is not None:
+            audit.record_member_update(request.user, before, obj)
+
+    def delete_model(self, request, obj):
+        audit.record_member_deleted(request.user, obj)
+        super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        for user in queryset:
+            audit.record_member_deleted(request.user, user)
+        super().delete_queryset(request, queryset)
 
 
 @admin.register(Organization)

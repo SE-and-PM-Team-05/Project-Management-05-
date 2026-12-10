@@ -26,6 +26,7 @@
         {% if user.organization_id %}<a href="{% url 'api_tokens' %}">{% translate "API tokens" %}</a>{% endif %}
         {# REQ-INT-006: link only the pages the user's roles allow (same checks as the views). #}
         {% if user.is_org_admin and user.organization_id %}<a href="{% url 'team_members' %}">{% translate "Team" %}</a>{% endif %}
+        {% if user.is_org_admin and user.organization_id %}<a href="{% url 'audit_log' %}">{% translate "Audit log" %}</a>{% endif %}
         <span style="margin-left:1rem">{{ user.email }}</span>
         <form method="post" action="{% url 'oidc_logout' %}" style="display:inline">{% csrf_token %}<button type="submit" style="margin:0 0 0 1rem">{% translate "Log out" %}</button></form>
       {% else %}
