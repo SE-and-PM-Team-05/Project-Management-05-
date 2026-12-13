@@ -868,3 +868,23 @@ msgstr "Registrieren Sie Ihre Organisation kostenlos"
 #: templates/home.html
 msgid "Your account doesn't belong to an organization yet. Register yours, or open the invitation link from your email."
 msgstr "Ihr Konto gehört noch zu keiner Organisation. Registrieren Sie Ihre Organisation oder öffnen Sie den Einladungslink aus Ihrer E-Mail."
+
+#: templates/base.html
+msgid "Main menu"
+msgstr "Hauptmenü"
+
+#: checks/templatetags/results.py
+msgid "as expected"
+msgstr "wie erwartet"
+
+#: checks/templatetags/results.py
+msgid "not as expected"
+msgstr "nicht wie erwartet"
+
+#: checks/templatetags/results.py
+msgid "could not be checked"
+msgstr "konnte nicht geprüft werden"
+
+#: checks/templatetags/results.py
+msgid "for information only"
+msgstr "nur zur Information"

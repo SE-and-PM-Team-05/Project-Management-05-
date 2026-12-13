@@ -8,6 +8,7 @@ from unittest import mock
 import pytest
 import requests
 from django.contrib import admin
+from django.contrib.staticfiles import finders
 from django.db import DatabaseError
 from django.urls import reverse
 from django.utils import timezone
@@ -515,7 +516,9 @@ def test_req_func_046_html_page_shows_every_json_field(api, vies):
     body = {**CheckRequest.objects.get().to_json(), "disclaimer": str(DISCLAIMER)}
     missing = [value for value in text_values(body) if escape(value) not in page]
     assert not missing
-    assert "@media print" in page  # printable: the site header is hidden when printing
+    # Printable: the shared stylesheet hides the site header when printing (SCRUM-75).
+    assert "/static/css/app.css" in page
+    assert "@media print" in Path(finders.find("css/app.css")).read_text(encoding="utf-8")
     assert "Accept" in response["Vary"]  # caches keep the HTML and JSON answers apart
 
 

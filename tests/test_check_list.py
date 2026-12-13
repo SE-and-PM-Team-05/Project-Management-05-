@@ -317,7 +317,9 @@ def test_unknown_results_are_shown_with_their_reason(client, reviewer, requester
 
     content = get_list(client, reviewer).content.decode()
 
-    assert "vatValid: UNKNOWN / SOURCE_UNAVAILABLE" in content
+    # Shown as stored, in the amber "could not be checked" badge (SCRUM-75), never as a pass or a fail.
+    assert 'vatValid: <span class="result result-unknown">' in content
+    assert "(could not be checked)</span></span> / SOURCE_UNAVAILABLE" in content
 
 
 def test_filters_combine(client, reviewer, requester):
