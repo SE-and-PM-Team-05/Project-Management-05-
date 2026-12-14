@@ -20,7 +20,8 @@
   --bad-text: #a1231c; --bad-bg: #fdeceb;
   --warn-text: #7a5000; --warn-bg: #fff3d6;
   --neutral-text: #46525f; --neutral-bg: #eceff3;
-  --focus: #f2b300;
+  --focus: #134f8f;          /* focus ring on light backgrounds, 7.6:1 on the page */
+  --focus-on-bar: #f2b300;   /* focus ring in the dark top bar, 8.7:1 */
   --radius: 6px;
   --gap: 1rem;
 }
@@ -43,6 +44,7 @@ a:hover { color: var(--accent-dark); }
 code, pre { font-family: Consolas, "SFMono-Regular", Menlo, monospace; font-size: .875em; }
 pre { margin: 0; white-space: pre-wrap; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.site-header :focus-visible { outline-color: var(--focus-on-bar); }
 
 .container { max-width: 72rem; margin: 0 auto; padding: 0 var(--gap); }
 
@@ -94,7 +96,7 @@ label { display: block; font-weight: 600; margin-top: 1rem; }
 input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, select {
   display: block; width: 100%; margin-top: .3rem; padding: .5rem .6rem;
   font: inherit; color: var(--text); background: var(--surface);
-  border: 1px solid #9aa6b5; border-radius: var(--radius);
+  border: 1px solid #7a8797; border-radius: var(--radius);  /* 3.6:1 on white (WCAG 1.4.11) */
 }
 input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 input[type="checkbox"], input[type="radio"] { width: 1.1rem; height: 1.1rem; margin: 0 .5rem 0 0; vertical-align: middle; accent-color: var(--accent); }
