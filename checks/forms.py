@@ -31,7 +31,7 @@ def parse_check_input(data):
                 errors[name] = [_("This field is required.")]
             return ""
         if not isinstance(value, str):
-            errors[name] = [_("Enter text.")]
+            errors[name] = [_("Send this value as text (a JSON string).")]
             return ""
         value = " ".join(value.split())
         if len(value) > max_length:

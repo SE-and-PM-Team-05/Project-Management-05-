@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Page not found" %} – BizPartnerCheck{% endblock %}
+{% block content %}
+{# REQ-INT-005: name the problem and the fix. #}
+<h1>{% translate "Page not found" %}</h1>
+<p>{% translate "This address doesn't exist, or the page was removed. Check the address, or go to the start page." %}</p>
+<p><a href="{% url 'home' %}">{% translate "Go to the start page" %}</a></p>
+{% endblock %}
