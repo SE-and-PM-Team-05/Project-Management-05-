@@ -73,9 +73,11 @@ purpose: umlaut transliteration (`Müller` ≠ `Mueller`), abbreviations, word o
 | VIES error in the body (`MS_UNAVAILABLE`, `TIMEOUT`, `SERVICE_UNAVAILABLE`, `MS_MAX_CONCURRENT_REQ`, `GLOBAL_MAX_CONCURRENT_REQ`, `INVALID_INPUT`, …) | Both checks `UNKNOWN / SOURCE_UNAVAILABLE`, VIES code in `details.error` | No (SRS counts only network errors and 5xx as transient) |
 | Answer without a boolean `valid` | Both checks `UNKNOWN / SOURCE_UNAVAILABLE`, `details.error = INVALID_RESPONSE` | No |
 
-**Time budget:** at most 8 s per check request including the retry (REQ-INT-013, REQ-REL-003). The
-adapter passes the remaining time as the `requests` timeout, and the runner (`checks/runner.py`) stops
-waiting after 8 s in any case, so the API always answers in time.
+**Time budget:** at most 8 s per check request including the retry (REQ-INT-013, REQ-REL-003). The first
+attempt gets half of the time left as its `requests` timeout and the retry gets the rest, less a short margin
+(`attempt_timeout` in `checks/sources/http.py`, SCRUM-105). So a stalled first attempt still leaves time for
+the retry, and a source that fails both attempts still reports its error code in `details.error`. The runner
+(`checks/runner.py`) stops waiting after 8 s in any case, so the API always answers in time.
 
 ## Terms of use
 

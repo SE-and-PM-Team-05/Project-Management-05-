@@ -22,12 +22,34 @@ class SourceUnavailable(Exception):
         self.code = code
 
 
+# Share of the time left that the first attempt may use, so a retry still fits when it stalls (SCRUM-105).
+FIRST_ATTEMPT_SHARE = 0.5
+# Seconds kept free after the last attempt, so a source that fails both attempts can still return its error
+# code before the runner stops waiting for it (REQ-REL-001). At most a tenth of the time left.
+RESULT_MARGIN = 0.25
+
+
+def attempt_timeout(deadline, attempt):
+    """Seconds attempt 1 or 2 may wait before `deadline`, a time.monotonic() value; None when no time is left.
+
+    The first attempt gets only part of the time left, so a stalled first attempt still leaves time for the
+    retry (REQ-REL-003); the retry gets the rest. Both stay within the budget (REQ-INT-013) and end shortly
+    before it, so the adapter can still report why it failed.
+    """
+    remaining = deadline - time.monotonic()
+    usable = remaining - min(RESULT_MARGIN, remaining / 10)
+    if usable <= 0:
+        return None
+    return usable * FIRST_ATTEMPT_SHARE if attempt == 1 else usable
+
+
 def post_within_budget(url, deadline, source="source", is_final=None, **kwargs):
     """POST to `url` and return (response, UTC time of the attempt that answered).
 
     A transient error (network error, timeout, HTTP 5xx) is retried once if time is left before
-    `deadline`, a time.monotonic() value (REQ-REL-003). Each attempt gets only the time that is left, so
-    both attempts together stay within the budget (REQ-INT-013). Any answer below HTTP 500 is returned for
+    `deadline`, a time.monotonic() value (REQ-REL-003). The first attempt gets only half of the time left, so
+    a retry still fits when it stalls, and both attempts together stay within the budget (REQ-INT-013); see
+    attempt_timeout. Any answer below HTTP 500 is returned for
     the adapter to read; raises SourceUnavailable when none arrives in time. `is_final(response)` can mark a
     5xx answer that asking again won't change (a SOAP 1.1 fault); it is returned too, not retried.
 
@@ -35,12 +57,12 @@ def post_within_budget(url, deadline, source="source", is_final=None, **kwargs):
     """
     error = "TIMEOUT"
     for attempt in (1, 2):
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
+        timeout = attempt_timeout(deadline, attempt)
+        if timeout is None:
             break
         queried_at = utc_now()
         try:
-            response = requests.post(url, timeout=remaining, **kwargs)
+            response = requests.post(url, timeout=timeout, **kwargs)
         except requests.Timeout:
             error = "TIMEOUT"
         except requests.RequestException:
