@@ -58,4 +58,13 @@ of REQ-FUNC-050, so the page shows all of them, plus the requester's email while
 </table></div>
 
 <p><em>{{ body.disclaimer }}</em></p>
+
+{% if can_delete %}
+  {# REQ-FUNC-060 (SCRUM-103): Org Admins only; the next page asks for confirmation before anything is deleted. #}
+  <form method="post" action="{% url 'delete_checks' %}" class="button-row no-print">
+    {% csrf_token %}
+    <input type="hidden" name="ids" value="{{ body.requestId }}">
+    <button type="submit" class="button-danger">{% translate "Delete this check" %}</button>
+  </form>
+{% endif %}
 {% endblock %}

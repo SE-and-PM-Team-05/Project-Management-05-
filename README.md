@@ -20,6 +20,8 @@ For the operator, every log line is JSON with a request ID (returned as `X-Reque
 
 The Super Admin manages organizations under `/admin/` → Organizations (**SCRUM-35**, REQ-FUNC-014): the list shows each organization's registration date and number of checks, and the actions *Deactivate* and *Reactivate* switch an organization off and on. While it is deactivated, its users can't log in, open sessions end on the next click and its API tokens get `401`; nothing is deleted, so reactivating brings it all back. Deleting an organization deletes its users, their tokens, its invitations and all its check requests. The Super Admin never sees what a check request contains (REQ-FUNC-063): there is no admin page for check requests, and the delete page shows only how many records go.
 
+Org Admins delete old checks completely (**SCRUM-103**, REQ-FUNC-060, REQ-COMP-002): on the **Checks** page they tick checks and click *Delete selected checks*, or enter a UTC date range under *Delete old checks* (one date is enough, e.g. only the end date for "everything before"); the detail page has *Delete this check*. A confirmation page then shows how many checks from which dates would go (if that number has changed by the time the admin confirms, nothing is deleted and the page comes again with the new numbers); only after confirming are the requests and all their results deleted from the database, and they answer 404 from then on. Only the own organization's checks can be deleted; a selected ID of another organization answers 404 and deletes nothing. Each deletion leaves exactly one audit entry with who, when, how many and the date range, written in the same transaction (`checks/deletion.py`). Deleting is the only change a stored check allows; `save()`, `update()` and `bulk_update()` still refuse (REQ-FUNC-051). Through the API: [`DELETE /api/v1/checks/{id}`](#delete-apiv1checksid--delete-a-stored-check-completely).
+
 Org Admins see who did what in their organization on the **Audit log** page (`/audit/`), newest first, filtered by UTC date range, action, acting user and what an action concerns (a member's email or a token's name), 50 per page (**SCRUM-34**, REQ-FUNC-061, REQ-FUNC-062). It records logins (successful and failed, also for deactivated accounts), registering the organization, invitations, members joining, role and name changes, deactivating, reactivating and deleting members (also when the Super Admin does it under `/admin/`), creating and revoking API tokens, every call under `/api/` except the public health check with method, path, status and token (also rejected calls, and calls with a revoked token, which count for the token owner's organization) and deleted checks (count and date range). Entries never hold passwords, token values, query strings, request bodies or what a check contained, and they can't be changed (REQ-SEC-007). Actions that belong to no organization – the Super Admin's own logins, a failed login or an API call matching no account – are stored without an organization and shown to nobody in the app. The code is in the `audit` app; `audit/log.py` is the one place that writes entries.
 
 ## Run it locally
@@ -428,10 +430,19 @@ In the browser, the **Checks** page links its current filters to the same report
 
 ### `GET /api/v1/checks/{id}` – one stored check
 
-Returns one stored check request in the shape of the `POST` response, with the stored `allChecksPassed` and the disclaimer (SCRUM-92). Review Users and Org Admins can read every check of their organization, Request Users only their own (REQ-FUNC-055). A check of another organization, a colleague's check for a plain Request User and an unknown ID all get the same **404 `NOT_FOUND`** (REQ-FUNC-013). With `Accept: text/html` it comes as the printable result page. Stored checks can't be changed: `PUT`, `PATCH`, `POST` and `DELETE` get **405** with `Allow: GET` (deleting, REQ-FUNC-060, is a later ticket).
+Returns one stored check request in the shape of the `POST` response, with the stored `allChecksPassed` and the disclaimer (SCRUM-92). Review Users and Org Admins can read every check of their organization, Request Users only their own (REQ-FUNC-055). A check of another organization, a colleague's check for a plain Request User and an unknown ID all get the same **404 `NOT_FOUND`** (REQ-FUNC-013). With `Accept: text/html` it comes as the printable result page. Stored checks can't be changed: `PUT`, `PATCH` and `POST` get **405** with `Allow: GET, DELETE` (REQ-FUNC-051).
 
 ```bash
 curl https://<your-service>.onrender.com/api/v1/checks/c1f0a7e2-5d1b-4b7e-9a10-3e2f6b8d9c41 \
+  -H "Authorization: Bearer $BPC_TOKEN"
+```
+
+### `DELETE /api/v1/checks/{id}` – delete a stored check completely
+
+Org Admins delete one check request of their organization with all its results (SCRUM-103, REQ-FUNC-060, REQ-COMP-002). The call itself is the confirmation and answers **204** without a body; afterwards `GET` on the same ID answers 404, and the rows are gone from the database (no soft delete). Other roles get **403 `PERMISSION_DENIED`**; a check of another organization, an unknown ID or one already deleted gets **404 `NOT_FOUND`**. Calls with a web session need the `X-CSRFToken` header. The audit log gets one "Checks deleted" entry with who, when, how many (1) and the date received, never the VAT number, name or results.
+
+```bash
+curl -X DELETE https://<your-service>.onrender.com/api/v1/checks/c1f0a7e2-5d1b-4b7e-9a10-3e2f6b8d9c41 \
   -H "Authorization: Bearer $BPC_TOKEN"
 ```
 

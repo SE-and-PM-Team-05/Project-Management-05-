@@ -678,10 +678,12 @@ def test_req_func_051_api_has_no_update_path(api, vies, method):
     response = getattr(api, method)(URL, {"companyName": "Changed"}, content_type="application/json")
     assert response.status_code == 405
     assert response["Allow"] == "GET, POST"
-    # The single stored request can only be read (GET /api/v1/checks/{id}, SCRUM-92).
+    # The single stored request can only be read (GET /api/v1/checks/{id}, SCRUM-92) or deleted by an Org Admin
+    # (SCRUM-103); this Request User's DELETE is refused.
     response = getattr(api, method)(f"{URL}/{request_id}", {"companyName": "Changed"}, content_type="application/json")
-    assert response.status_code == 405
-    assert response["Allow"] == "GET"
+    assert response.status_code == (403 if method == "delete" else 405)
+    if method != "delete":
+        assert response["Allow"] == "GET, DELETE"
     assert CheckRequest.objects.get().company_name == "Muster Bau GmbH"
 
 
