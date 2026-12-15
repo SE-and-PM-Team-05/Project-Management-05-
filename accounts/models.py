@@ -222,6 +222,9 @@ class ApiToken(models.Model):
         return self.revoked_at is None and (self.expires_at is None or timezone.now() < self.expires_at)
 
     def revoke(self):
-        if self.revoked_at is None:
-            self.revoked_at = timezone.now()
-            self.save(update_fields=["revoked_at"])
+        """Revoke the token; True if it was not revoked before (the caller audits only a real revocation)."""
+        if self.revoked_at is not None:
+            return False
+        self.revoked_at = timezone.now()
+        self.save(update_fields=["revoked_at"])
+        return True
