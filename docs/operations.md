@@ -16,7 +16,7 @@ GitHub Actions (CI, the daily BMF sync and the daily backup) runs outside the EU
 
 ## Backups (REQ-AVAIL-003)
 
-`.github/workflows/backup-db.yml` runs every day at 02:41 UTC. It asks Neon to create a branch named `backup-<date>-<time>` from `production`. A Neon branch is a copy-on-write snapshot of every database on the branch (the app's and Keycloak's), made in seconds, without a compute and without data leaving Neon. At the start of each run, the job deletes backups older than 156 hours (6.5 days), so each backup is deleted by the first run after that age and lives about 7 days. Deleted data is then gone from the backups too (REQ-COMP-002).
+`.github/workflows/backup-db.yml` runs every day at 02:41 UTC. It asks Neon to create a branch named `backup-<date>-<time>` from `production`. A Neon branch is a copy-on-write snapshot of every database on the branch (the app's and Keycloak's), made in seconds, without a compute and without data leaving Neon. Only after today's backup exists does the job delete backups older than 156 hours (6.5 days), so each backup is deleted by the first run after that age and lives about 7 days. Deleted data is then gone from the backups too (REQ-COMP-002). If creating fails, the job deletes nothing and turns red, so the last good backups stay until someone fixes it.
 
 Besides the daily branches, Neon's own instant restore can go back to any moment of the last 6 hours on the Free plan.
 
@@ -35,7 +35,7 @@ REQ-AVAIL-003 asks for "any point within the last 7 days". On the Free plan, old
    - **Variable** (tab *Variables*) `NEON_PROJECT_ID`: the project ID from Neon → Settings → General (e.g. `late-frost-12345678`).
 3. Actions → **Daily database backup** → Run workflow. The run must be green and Neon → Branches must show a `backup-…` branch.
 
-The Free plan allows 10 branches per project: `production`, up to 7 backups and one restore-test branch. Don't keep other branches in the production project.
+The Free plan allows 10 branches per project: `production`, up to 8 backups (for a moment during each run) and one restore-test branch. Don't keep other branches in the production project.
 
 A failed run turns red in GitHub Actions, and GitHub emails whoever last changed the workflow's `cron` line. A run is also red if it could not delete an old backup: Neon refuses to delete a branch that has a child branch, so delete the restore-test branch first (see below).
 

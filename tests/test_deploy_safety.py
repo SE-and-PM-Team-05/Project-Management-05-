@@ -103,6 +103,15 @@ def test_backup_runs_daily_and_keeps_backups_at_most_7_days():
     assert 6 * 24 <= max_age <= 7 * 24 - 12
 
 
+def test_backup_deletes_old_backups_only_after_making_a_new_one():
+    """REQ-AVAIL-003: if Neon refuses new backups, the job must not delete the old ones day by day."""
+    workflow = BACKUP_WORKFLOW.read_text()
+    create, delete = workflow.index("-X POST"), workflow.index("-X DELETE")
+    assert create < delete
+    # A failed create leaves the step before anything is deleted.
+    assert "exit 1" in workflow[create:delete]
+
+
 def test_backup_never_moves_data_out_of_neon():
     """REQ-AVAIL-003, REQ-COMP-005: the job only calls Neon's API; it has no database connection string."""
     workflow = BACKUP_WORKFLOW.read_text()
