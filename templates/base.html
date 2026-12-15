@@ -46,6 +46,9 @@
   <main>{% block content %}{% endblock %}</main>
   {# REQ-FUNC-048 on every HTML page; same text as checks.views.DISCLAIMER; tests/test_setup.py fails if the page doesn't contain it. #}
   <footer>{% translate "Informational only; source data is not guaranteed complete or current. BizPartnerCheck carries no liability; the contracting decision remains with the customer." %}
-    <a href="{% url 'terms' %}">{% translate "Terms of use" %}</a></footer>
+    <a href="{% url 'terms' %}">{% translate "Terms of use" %}</a>
+    {# REQ-COMP-001: privacy notice and Impressum on every page; tests/test_legal_pages.py checks it. #}
+    · <a href="{% url 'privacy' %}">{% translate "Privacy notice" %}</a>
+    · <a href="{% url 'impressum' %}">{% translate "Legal notice (Impressum)" %}</a></footer>
 </body>
 </html>

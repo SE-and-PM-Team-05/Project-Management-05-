@@ -20,6 +20,8 @@ The Super Admin manages organizations under `/admin/` → Organizations (**SCRUM
 
 Org Admins see who did what in their organization on the **Audit log** page (`/audit/`), newest first, filtered by UTC date range, action, acting user and what an action concerns (a member's email or a token's name), 50 per page (**SCRUM-34**, REQ-FUNC-061, REQ-FUNC-062). It records logins (successful and failed, also for deactivated accounts), registering the organization, invitations, members joining, role and name changes, deactivating, reactivating and deleting members (also when the Super Admin does it under `/admin/`), creating and revoking API tokens, every call under `/api/` with method, path, status and token (also rejected calls, and calls with a revoked token, which count for the token owner's organization) and deleted checks (count and date range). Entries never hold passwords, token values, query strings, request bodies or what a check contained, and they can't be changed (REQ-SEC-007). Actions that belong to no organization – the Super Admin's own logins, a failed login or an API call matching no account – are stored without an organization and shown to nobody in the app. The code is in the `audit` app; `audit/log.py` is the one place that writes entries.
 
+Every page links a privacy notice (`/privacy/`) and an Impressum (`/impressum/`) in its footer, also the error pages and `/admin/` (REQ-COMP-001); the operator's name, address and email come from the `LEGAL_*` variables. The database is backed up daily into Neon branches kept for about 7 days, deploys run without downtime and can be rolled back in Render within minutes (REQ-AVAIL-002, REQ-AVAIL-003): see [docs/operations.md](docs/operations.md). The OWASP Top 10 review is in [docs/owasp-top10.md](docs/owasp-top10.md) (REQ-SEC-008).
+
 ## Run it locally
 
 You need Python 3.14, PostgreSQL and git.
@@ -117,10 +119,10 @@ The realm is set up from [`keycloak/bizpartnercheck-realm.json`](keycloak/bizpar
 Run Keycloak locally in development mode, with Docker (in this folder; in PowerShell replace `$(pwd)` with `${PWD}`):
 
 ```bash
-docker run -p 8080:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e APP_URL=http://localhost:8000 -e KEYCLOAK_CLIENT_SECRET=local-dev-secret -v "$(pwd)/keycloak:/opt/keycloak/data/import" quay.io/keycloak/keycloak:26.4 start-dev --import-realm
+docker run -p 8080:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e APP_URL=http://localhost:8000 -e KEYCLOAK_CLIENT_SECRET=local-dev-secret -v "$(pwd)/keycloak:/opt/keycloak/data/import" quay.io/keycloak/keycloak:26.8 start-dev --import-realm
 ```
 
-or without Docker: install Java 21, download and unpack the Keycloak 26.4 zip from https://www.keycloak.org/downloads, copy `keycloak/bizpartnercheck-realm.json` into its `data/import` folder, set the same four environment variables and run `bin/kc.sh start-dev --import-realm` (`bin\kc.bat` on Windows).
+or without Docker: install Java 21, download and unpack the Keycloak 26.8 zip from https://www.keycloak.org/downloads, copy `keycloak/bizpartnercheck-realm.json` into its `data/import` folder, set the same four environment variables and run `bin/kc.sh start-dev --import-realm` (`bin\kc.bat` on Windows).
 
 Then put `KEYCLOAK_CLIENT_SECRET=local-dev-secret` in your `.env`. Locally there's no email server, so Keycloak can't send verification emails: create test users at http://localhost:8080/admin/ (log in as `admin` / `admin`, switch to the `bizpartnercheck` realm, Users → Add user, switch on *Email verified*, then set a password on the Credentials tab).
 
@@ -143,6 +145,9 @@ Then put `KEYCLOAK_CLIENT_SECRET=local-dev-secret` in your `.env`. Locally there
 | `KEYCLOAK_CLIENT_ID` | no | `bizpartnercheck` | Client ID of the app in that realm. |
 | `KEYCLOAK_CLIENT_SECRET` | when debug is off | – | Secret of the `bizpartnercheck` client; the same value Keycloak got as `KEYCLOAK_CLIENT_SECRET` when it imported the realm. |
 | `FIRMENBUCH_API_KEY` | for the Firmenbuch check | – | JustizOnline API key for the Firmenbuch web service (operator credential, C8). Without it `inCompanyRegister` is UNKNOWN / SOURCE_UNAVAILABLE. Never commit it. |
+| `LEGAL_OPERATOR_NAME` | in production | – | Operator shown in the Impressum and as controller in the privacy notice (REQ-COMP-001). |
+| `LEGAL_OPERATOR_ADDRESS` | in production | – | Postal address of the operator; write line breaks as `\n`. |
+| `LEGAL_CONTACT_EMAIL` | in production | – | Contact address for legal and privacy questions. |
 | `GISA_API_KEY` | for the GISA check | – | API key for GISA's public interface V2 (operator credential, C8; issued on gisa.gv.at with ID Austria, expires after one year). Without it `inBusinessLicenseRegister` is UNKNOWN / SOURCE_UNAVAILABLE. Never commit it. |
 
 ### Test names and SRS requirement IDs
@@ -203,7 +208,7 @@ Reviews before merging are enforced by a branch protection rule on `main` (Setti
 
 Production runs on **Render** (app, Frankfurt), **Neon** (PostgreSQL, EU) and **Brevo** (SMTP email). The free tiers are enough for the course. Render's free web service sleeps when nobody uses it and takes a while to wake up, so open the site a minute before a demo.
 
-A push to `main` deploys only after CI is green: the `deploy` job in `.github/workflows/ci.yml` calls Render's deploy hook, and Render's own auto-deploy is switched off. On each deploy Render runs `build.sh` (install, `collectstatic`, `migrate`, `createcachetable`) and then starts gunicorn.
+A push to `main` deploys only after CI is green: the `deploy` job in `.github/workflows/ci.yml` calls Render's deploy hook, and Render's own auto-deploy is switched off. On each deploy Render runs `build.sh` (install, `collectstatic`, `migrate`, `createcachetable`) and then starts gunicorn. The old version serves until the new one answers `/healthz`, so deploys cause no downtime; a bad deploy is rolled back in Render with one click. Because `migrate` runs while the old version still serves, a migration must not remove, rename or tighten anything the previous version uses. Rollback, the migration rule, backups and restoring are described in [docs/operations.md](docs/operations.md).
 
 ### One-time setup
 
@@ -235,6 +240,7 @@ A push to `main` deploys only after CI is green: the `deploy` job in `.github/wo
    | `DEFAULT_FROM_EMAIL` | The verified sender, e.g. `BizPartnerCheck <noreply@your-domain>` |
    | `KEYCLOAK_REALM_URL` | `https://<your-keycloak-service>.onrender.com/realms/bizpartnercheck` (step 7) |
    | `KEYCLOAK_CLIENT_SECRET` | The same random string as in the Keycloak service (step 7). Without it the app refuses to start. |
+   | `LEGAL_OPERATOR_NAME` / `LEGAL_OPERATOR_ADDRESS` / `LEGAL_CONTACT_EMAIL` | Operator, postal address (line breaks as `\n`) and contact email for the Impressum and the privacy notice. Until they are set, both pages say "Not configured yet." |
 
    Render reads the Python version from `.python-version`; if the build log shows a different version, also set `PYTHON_VERSION` to the full 3.14 version.
 4. **Deploy hook:** Render → the service → Settings → Deploy Hook → copy the URL. In GitHub: repository Settings → Secrets and variables → Actions → New repository secret named `RENDER_DEPLOY_HOOK_URL` with that URL. Without it the `deploy` job only prints a warning.
@@ -271,6 +277,7 @@ A push to `main` deploys only after CI is green: the `deploy` job in `.github/wo
    4. **Deploy**, then open `https://<name>.onrender.com/admin/`, log in with the bootstrap admin and switch to the `bizpartnercheck` realm. Under **Realm settings → Email**, enter the Brevo SMTP settings from step 2 (host `smtp-relay.brevo.com`, port `2525`, StartTLS on, the SMTP login and key, and the verified sender as *From*), so Keycloak can send verification and password reset emails. A realm imported before German was added (SCRUM-36) needs it switched on by hand: **Realm settings → Localization**, turn on *Internationalization*, add *Deutsch* to the supported locales and keep *English* as the default.
    5. **App:** in the app service from step 3, set `KEYCLOAK_REALM_URL` and `KEYCLOAK_CLIENT_SECRET` (table above) and deploy it. Test it: open the app, click Register, sign up, open the verification email, and register an organization.
 8. **Daily BMF sync** (SCRUM-64): in GitHub, add a repository secret named `DATABASE_URL` with the Neon connection string from step 1 (Settings → Secrets and variables → Actions). Deploy the app first (step 5), so its migrations, including `checks.0002` with the fake-company list and the sync log, are applied on Neon: without those tables the sync crashes before it can write a sync log row. Then start the first import by hand: Actions → **Daily BMF sync** → Run workflow, and check that the run is green and `/admin/` → Sync logs shows a `success` row. Until it has run once, the fake-company check answers `UNKNOWN`.
+9. **Daily database backup:** in GitHub, add the repository secret `NEON_API_KEY` (a Neon API key) and the repository variable `NEON_PROJECT_ID`, then run Actions → **Daily database backup** once by hand. Details and the restore test: [docs/operations.md](docs/operations.md#backups-req-avail-003).
 
 ### Daily BMF sync
 

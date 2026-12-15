@@ -1,0 +1,6 @@
+{% load i18n %}{# The operator block of the privacy notice and the Impressum; values from the LEGAL_* settings. #}
+<p>
+  {% if operator.name %}{{ operator.name }}{% else %}<em>{% translate "Not configured yet." %}</em>{% endif %}
+  {% if operator.address %}<br>{{ operator.address|linebreaksbr }}{% endif %}
+  {% if operator.email %}<br>{% translate "Email:" %} <a href="mailto:{{ operator.email }}">{{ operator.email }}</a>{% endif %}
+</p>

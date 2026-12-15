@@ -200,6 +200,12 @@ else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "BizPartnerCheck <noreply@localhost>")
 
+# Who operates the service, shown in the Impressum and as the controller in the privacy notice (REQ-COMP-001).
+# Set on the host, so no personal address is committed; the pages say "not configured" while one is empty.
+LEGAL_OPERATOR_NAME = os.environ.get("LEGAL_OPERATOR_NAME", "")
+LEGAL_OPERATOR_ADDRESS = os.environ.get("LEGAL_OPERATOR_ADDRESS", "").replace("\\n", "\n")
+LEGAL_CONTACT_EMAIL = os.environ.get("LEGAL_CONTACT_EMAIL", "")
+
 # HTTPS only outside local development (REQ-SEC-001). The managed host ends
 # TLS at its proxy and passes the original scheme in X-Forwarded-Proto.
 if not DEBUG:

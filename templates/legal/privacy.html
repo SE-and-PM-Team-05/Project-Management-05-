@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Privacy notice" %} – BizPartnerCheck{% endblock %}
+{% block content %}
+  {# REQ-COMP-001: privacy notice, linked from every page. Facts must match the schema and the hosting (REQ-COMP-005, REQ-COMP-006). #}
+  <h1>{% translate "Privacy notice" %}</h1>
+  <p><em>{% translate "Draft – the final wording is reviewed by the customer before the service is used beyond testing." %}</em></p>
+
+  <h2>{% translate "Who is responsible" %}</h2>
+  <p>{% translate "The controller under the GDPR is the operator of BizPartnerCheck:" %}</p>
+  {% include "legal/_operator.html" %}
+
+  <h2>{% translate "What we process and why" %}</h2>
+  <ul>
+    <li><strong>{% translate "Your account:" %}</strong> {% translate "name, email address, your organization and your roles, so that you can log in and use the service (Art. 6(1)(b) GDPR). Your password is kept only by our login service (Keycloak)." %}</li>
+    <li><strong>{% translate "Your organization:" %}</strong> {% translate "name, address and VAT number from the registration; the VAT number is checked with the EU's VIES service (Art. 6(1)(b) GDPR)." %}</li>
+    <li><strong>{% translate "Business partner checks:" %}</strong> {% translate "the partner's VAT number and, if given, company name, company register number, address and your own reference; the results the public registers return, which can include names and addresses of persons such as sole traders; and who started the check. They are stored as evidence for your organization (Art. 6(1)(b) and (f) GDPR: the legitimate interest in checking a business partner before contracting)." %}</li>
+    <li><strong>{% translate "Audit log:" %}</strong> {% translate "who did what and when in your organization (logins, changes to members and API tokens, API calls, deletions), without passwords, token values or check contents, to protect accounts and data (Art. 6(1)(f) GDPR)." %}</li>
+    <li><strong>{% translate "Server logs:" %}</strong> {% translate "technical records of requests, kept for at most 30 days, to run the service and find errors (Art. 6(1)(f) GDPR)." %}</li>
+  </ul>
+
+  <h2>{% translate "Where the data goes" %}</h2>
+  <p>{% translate "These providers process data on our behalf: Render (hosting, Frankfurt), Neon (database, EU region Frankfurt) and Brevo (sending emails, EU). All data is stored in EU regions." %}</p>
+  <p>{% translate "For each check, the partner's VAT number and, where needed, company register number or company name are sent to the public sources: the European Commission (VIES), the Austrian Federal Ministry of Finance (list of sham companies), the Austrian health insurance fund ÖGK (HFU list), the Austrian company register (Firmenbuch) and the Austrian trade licence register (GISA). The queries to VIES and the HFU list also carry your organization's VAT number as the requester." %}</p>
+
+  <h2>{% translate "How long we keep it" %}</h2>
+  <ul>
+    <li>{% translate "Accounts and organizations until they are deleted. When an account is deleted, stored checks keep the name of the person who started them as evidence." %}</li>
+    <li>{% translate "Checks until an Org Admin deletes them or the organization is deleted; deletion is complete." %}</li>
+    <li>{% translate "The audit log until the organization is deleted." %}</li>
+    <li>{% translate "Server logs for at most 30 days, database backups for at most 7 days: deleted data is gone from the backups after 7 days." %}</li>
+  </ul>
+
+  <h2>{% translate "Cookies" %}</h2>
+  <p>{% translate "We only use cookies the service needs to work: the login session, protection against cross-site request forgery and your language choice. Our login service sets its own session cookies for the same purpose. There is no tracking and no analytics." %}</p>
+
+  <h2>{% translate "Emails" %}</h2>
+  <p>{% translate "We only send emails that are part of using the service: invitations to an organization, confirming your email address and resetting your password. No newsletters and no advertising." %}</p>
+
+  <h2>{% translate "Your rights" %}</h2>
+  <p>{% translate "You have the right of access, rectification, erasure, restriction of processing, data portability and objection (Art. 15–21 GDPR). Write to the contact address above. You can also lodge a complaint with the Austrian Data Protection Authority (Datenschutzbehörde, Barichgasse 40–42, 1030 Vienna, www.dsb.gv.at)." %}</p>
+{% endblock %}

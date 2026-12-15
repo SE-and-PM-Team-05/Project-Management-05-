@@ -12,6 +12,9 @@
   <p>{% translate "Something went wrong on our side. Please try again later." %}</p>
   <p><a href="/">{% translate "Go to the start page" %}</a></p>
   {# REQ-FUNC-048 on every HTML page. #}
-  <footer>{% translate "Informational only; source data is not guaranteed complete or current. BizPartnerCheck carries no liability; the contracting decision remains with the customer." %}</footer>
+  {# REQ-COMP-001: the privacy notice and the Impressum here too; {% url %} needs no request. #}
+  <footer>{% translate "Informational only; source data is not guaranteed complete or current. BizPartnerCheck carries no liability; the contracting decision remains with the customer." %}
+    <a href="{% url 'privacy' %}">{% translate "Privacy notice" %}</a>
+    · <a href="{% url 'impressum' %}">{% translate "Legal notice (Impressum)" %}</a></footer>
 </body>
 </html>

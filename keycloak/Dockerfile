@@ -1,5 +1,5 @@
 # Keycloak for BizPartnerCheck (SCRUM-76), run on Render as a Docker web service. See "Keycloak" in README.md.
-FROM quay.io/keycloak/keycloak:26.4 AS builder
+FROM quay.io/keycloak/keycloak:26.8 AS builder
 ENV KC_DB=postgres
 ENV KC_HEALTH_ENABLED=true
 # One instance only: a local cache instead of the cluster cache, which needs less memory.
@@ -7,7 +7,7 @@ ENV KC_CACHE=local
 WORKDIR /opt/keycloak
 RUN /opt/keycloak/bin/kc.sh build
 
-FROM quay.io/keycloak/keycloak:26.4
+FROM quay.io/keycloak/keycloak:26.8
 COPY --from=builder /opt/keycloak/ /opt/keycloak/
 # Imported on the first start only; once the realm exists, Keycloak skips the import.
 COPY bizpartnercheck-realm.json /opt/keycloak/data/import/
