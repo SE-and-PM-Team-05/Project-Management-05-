@@ -61,3 +61,10 @@ def test_success_message_is_shown_at_the_top_of_the_page(client, db):
     assert 'class="message message-success" role="status"' in page
     assert messages < page.index("<h1>")
     assert page.count("revoked. Calls with it are rejected") == 1
+
+
+@pytest.mark.parametrize("path", APP_TEMPLATES, ids=lambda p: str(p.relative_to(TEMPLATES)))
+def test_every_table_scrolls_on_a_phone(path):
+    """REQ-INT-003: every table sits in a .table-scroll box, so a 360 px page never gets wider than the screen."""
+    text = path.read_text(encoding="utf-8")
+    assert text.count("<table") == text.count('<div class="table-scroll"><table')
