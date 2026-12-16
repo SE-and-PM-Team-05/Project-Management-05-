@@ -1,7 +1,10 @@
 """SCRUM-104: the app on a phone, with empty states and errors that name the fix."""
 
+import re
 import uuid
+from pathlib import Path
 
+from django.contrib.staticfiles import finders
 from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import translation
@@ -43,7 +46,9 @@ def test_wide_tables_scroll_on_a_phone(client, db):
     page = client.get(reverse("api_tokens")).content.decode()
     assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in page
     assert '<div class="table-scroll"><table>' in page
-    assert ".table-scroll { overflow-x: auto; }" in page
+    assert "/static/css/app.css" in page
+    css = Path(finders.find("css/app.css")).read_text(encoding="utf-8")
+    assert re.search(r"\.table-scroll \{ overflow-x: auto;", css)
 
 
 def test_every_list_has_an_empty_state(client, db):

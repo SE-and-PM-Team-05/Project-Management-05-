@@ -5,20 +5,10 @@ REQ-FUNC-062 (SCRUM-34): the organization's audit log for its Org Admins, newest
 {% endcomment %}
 {% block title %}{% translate "Audit log" %} – BizPartnerCheck{% endblock %}
 {% block content %}
-<style>
-  body { max-width: 72rem; }
-  .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0 1rem; }
-  .filters label { margin-top: .5rem; }
-  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin-top: 1.5rem; }
-  th, td { border: 1px solid #ccc; padding: .3rem .5rem; text-align: left; vertical-align: top; }
-  .pages { margin-top: 1rem; }
-  .pages a, .pages span { margin-right: 1rem; }
-</style>
-
 <h1>{% translate "Audit log" %}</h1>
 <p>{% translate "Who did what in your organization: logins, changes to members and roles, API tokens, every API request and deletions." %}</p>
 
-<form method="get">
+<form method="get" class="filter-form">
   <div class="filters">
     {% for field in form %}
       <div>
@@ -30,14 +20,15 @@ REQ-FUNC-062 (SCRUM-34): the organization's audit log for its Org Admins, newest
   </div>
   {{ form.non_field_errors }}
   <button type="submit">{% translate "Filter" %}</button>
-  <a class="button" href="{% url 'audit_log' %}">{% translate "Reset" %}</a>
+  <a class="button button-secondary" href="{% url 'audit_log' %}">{% translate "Reset" %}</a>
 </form>
 
 {% if page is None %}
   <p>{% translate "Correct the filters to see the entries." %}</p>
 {% else %}
   <p>{% blocktranslate count total=page.paginator.count %}{{ total }} entry found.{% plural %}{{ total }} entries found.{% endblocktranslate %}</p>
-  <table>
+  {# REQ-INT-003: the table scrolls sideways on a phone instead of widening the page. #}
+  <div class="table-scroll"><table>
     <thead>
       <tr>
         <th>{% translate "Time (UTC)" %}</th>
@@ -58,7 +49,7 @@ REQ-FUNC-062 (SCRUM-34): the organization's audit log for its Org Admins, newest
         <tr><td colspan="4">{% translate "No entries match these filters." %}</td></tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
 
   {% if page.has_other_pages %}
     <nav class="pages">

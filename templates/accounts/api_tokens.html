@@ -11,12 +11,8 @@
   {% if show_owner %}{% translate "As Org Admin you see and manage the tokens of everyone in your organization." %}{% endif %}
 </p>
 
-{% for message in messages %}
-  <p>{{ message }}</p>
-{% endfor %}
-
 {% if new_value %}
-  <section style="border: 2px solid #2e7d32; padding: .5rem 1rem; margin-bottom: 1.5rem;">
+  <section class="callout">
     <h2>{% blocktranslate with name=new_token.name %}Token “{{ name }}” created{% endblocktranslate %}</h2>
     <p><strong>{% translate "Copy it now. It is shown only this once and cannot be displayed again." %}</strong></p>
     <input type="text" id="new-token-value" aria-label="{% translate "New token value" %}" readonly onclick="this.select()" value="{{ new_value }}">
@@ -58,7 +54,7 @@
           {% if not token.revoked_at %}
             <form method="post" action="{% url 'revoke_api_token' token.id %}">
               {% csrf_token %}
-              <button type="submit" style="margin:0" onclick="return confirm('{% filter escapejs %}{% translate "Revoke this token? Software that uses it stops working immediately." %}{% endfilter %}');">{% translate "Revoke" %}</button>
+              <button type="submit" class="button-danger button-small" onclick="return confirm('{% filter escapejs %}{% translate "Revoke this token? Software that uses it stops working immediately." %}{% endfilter %}');">{% translate "Revoke" %}</button>
             </form>
           {% endif %}
         </td>

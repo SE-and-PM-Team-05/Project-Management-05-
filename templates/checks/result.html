@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n results %}
 {% comment %}
 REQ-FUNC-046: the same content as the JSON response of POST /api/v1/checks, printable.
 Every JSON field is shown; if a field is added to the response, add it here too.
@@ -8,20 +8,6 @@ of REQ-FUNC-050, so the page shows all of them, plus the requester's email while
 {% endcomment %}
 {% block title %}{% translate "Partner check" %} {{ body.partner.vatNumber }} – BizPartnerCheck{% endblock %}
 {% block content %}
-<style>
-  body { max-width: 64rem; }  /* the results table has 7 columns */
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; }
-  dt { font-weight: 600; }
-  dd { margin: 0; }
-  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
-  th, td { border: 1px solid #ccc; padding: .3rem .5rem; text-align: left; vertical-align: top; }
-  pre { margin: 0; white-space: pre-wrap; font-size: .8rem; }
-  @media print {
-    header { display: none; }
-    body { max-width: none; margin: 0; }
-  }
-</style>
-
 {% if back_to_list %}<p><a href="{% url 'check_list' %}">← {% translate "All checks" %}</a></p>{% endif %}
 <h1>{% translate "Partner check" %} {{ body.partner.vatNumber }}</h1>
 
@@ -60,7 +46,7 @@ of REQ-FUNC-050, so the page shows all of them, plus the requester's email while
     {% for check in checks %}
     <tr>
       <td>{{ check.check }}</td>
-      <td><strong>{{ check.result }}</strong></td>
+      <td>{% result_badge check.result check.check %}</td>
       <td>{{ check.reason|default:"" }}</td>
       <td>{{ check.source }}</td>
       <td>{{ check.dataTimestamp|default:"" }}</td>

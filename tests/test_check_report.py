@@ -134,7 +134,8 @@ def test_web_report_shows_unknown_with_its_reason(client, reviewer, requester):
 
     page = client.get(REPORT_URL).content.decode()
 
-    assert "<strong>UNKNOWN</strong> / SOURCE_UNAVAILABLE" in page
+    assert '<span class="result result-unknown">' in page
+    assert 'UNKNOWN<span class="visually-hidden"> (could not be checked)</span></span> / SOURCE_UNAVAILABLE' in page
     assert "carries no liability" in page  # REQ-FUNC-048
 
 
