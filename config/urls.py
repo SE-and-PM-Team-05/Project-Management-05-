@@ -10,6 +10,8 @@ from checks.report import check_report
 from checks.views import check_detail, check_form
 from monitoring.health import health
 
+from .openapi import openapi
+
 
 def healthz(request):
     """Liveness probe for Render and the uptime monitor (REQ-AVAIL-001): answers without touching the database, so
@@ -30,6 +32,7 @@ urlpatterns = [
     path("checks/delete", delete_checks, name="delete_checks"),
     path("checks/<uuid:request_id>/", check_detail, name="check_detail"),
     path("api/v1/health", health, name="api_health"),
+    path("api/v1/openapi.json", openapi, name="api_openapi"),
     path("audit/", audit_log, name="audit_log"),
     path("api/v1/", include("checks.urls")),
     path("api/v1/", include("accounts.api_urls")),
