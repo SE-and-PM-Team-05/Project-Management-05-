@@ -40,18 +40,10 @@ def run_checks(partner, adapters=None):
     waiting = list(applicable)
     running = {}  # adapter -> (future, deadline)
     ended = set()  # sources that answered, failed or ran out of time
-    outcome = {}  # adapter -> its checked results, or None if it failed or overran
+    outcome = {}  # adapter -> its checked results, or the error code ("TIMEOUT", "ADAPTER_ERROR") if it had none
     passed = {}  # source -> Partner fields it passes on
 
     executor = ThreadPoolExecutor(max_workers=max(len(applicable), 1), thread_name_prefix="source")
-    # Each thread gets a copy of the caller's context, so the request ID reaches the sources' log lines (REQ-OBS-001).
-    futures = {
-        adapter: executor.submit(contextvars.copy_context().run, adapter.run, partner, deadline)
-        for adapter in applicable
-    }
-    wait(futures.values(), timeout=max(deadline - time.monotonic(), 0))
-    # Don't wait for a source that overran its budget; its thread ends on its own.
-    executor.shutdown(wait=False, cancel_futures=True)
     try:
         while waiting or running:
             for adapter in [a for a in waiting if needs[a] <= ended]:
@@ -60,7 +52,11 @@ def run_checks(partner, adapters=None):
                 for source in sorted(needs[adapter]):
                     given |= passed.get(source, {})
                 deadline = time.monotonic() + SOURCE_TIME_BUDGET
-                future = executor.submit(adapter.run, dataclasses.replace(partner, **given), deadline)
+                # Each thread gets a copy of the caller's context, so the request ID reaches the sources' log lines
+                # (REQ-OBS-001).
+                future = executor.submit(
+                    contextvars.copy_context().run, adapter.run, dataclasses.replace(partner, **given), deadline
+                )
                 running[adapter] = (future, deadline)
             if not running:
                 break  # only possible with a dependency cycle, which the registry rejects
@@ -76,7 +72,7 @@ def run_checks(partner, adapters=None):
                 del running[adapter]
                 ended.add(adapter.source)
                 outcome[adapter] = _finished(adapter, future, started_at)
-                if outcome[adapter] is not None:
+                if not isinstance(outcome[adapter], str):
                     passed[adapter.source] = _passed_on(adapter, outcome[adapter])
     finally:
         # Don't wait for a source that overran its budget; its thread ends on its own.
@@ -87,30 +83,21 @@ def run_checks(partner, adapters=None):
         if adapter not in outcome:
             results += [CheckResult(name, NOT_APPLICABLE, adapter.source) for name in adapter.checks]
         else:
-            if future.done():
-                logger.error("Source %s failed", adapter.source, exc_info=future.exception())
-                error = "ADAPTER_ERROR"
-            else:
-                logger.warning("Source %s exceeded the %s s budget", adapter.source, SOURCE_TIME_BUDGET)
-                error = "TIMEOUT"
-            results += _unavailable(adapter, started_at, error)
-    return results
-
-
-def _unavailable(adapter, started_at, error=None):
-            results += outcome[adapter] or _unavailable(adapter, started_at)
+            found = outcome[adapter]
+            results += _unavailable(adapter, started_at, found) if isinstance(found, str) else found
     return results
 
 
 def _finished(adapter, future, started_at):
-    """The checked results of an adapter that answered; None if it raised or overran its budget."""
+    """The checked results of an adapter that answered; its error code if it raised ("ADAPTER_ERROR") or overran its
+    budget ("TIMEOUT")."""
     if future.done() and future.exception() is None:
         return _checked(adapter, future.result(), started_at)
     if future.done():
         logger.error("Source %s failed", adapter.source, exc_info=future.exception())
-    else:
-        logger.warning("Source %s exceeded the %s s budget", adapter.source, SOURCE_TIME_BUDGET)
-    return None
+        return "ADAPTER_ERROR"
+    logger.warning("Source %s exceeded the %s s budget", adapter.source, SOURCE_TIME_BUDGET)
+    return "TIMEOUT"
 
 
 def _passed_on(adapter, results):
@@ -124,7 +111,7 @@ def _passed_on(adapter, results):
         return {}
 
 
-def _unavailable(adapter, started_at):
+def _unavailable(adapter, started_at, error=None):
     """UNKNOWN / SOURCE_UNAVAILABLE for every check of an adapter that failed or overran its budget.
 
     Built here and not by the adapter: no adapter code may run on the failure path, so a faulty or

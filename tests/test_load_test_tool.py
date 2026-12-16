@@ -99,9 +99,27 @@ def gunicorn_settings(monkeypatch):
 def test_gunicorn_serves_16_checks_at_a_time(gunicorn_settings):
     """REQ-PERF-004, REQ-PERF-001: 200 checks per minute at 2-3 s each need about 10 in parallel (docs/capacity.md)."""
     assert gunicorn_settings["workers"] * gunicorn_settings["threads"] >= 16
-    assert gunicorn_settings["timeout"] > 8  # longer than the source budget
+    # Longer than a synchronous API check can take: VIES, Firmenbuch and GISA 8 s each, one after the other (SRS
+    # REQ-INT-013 since 2.17). Web form checks have no GISA budget (SRS 2.16); SCRUM-100 sets their timeout.
+    assert gunicorn_settings["timeout"] > 24
 
 
 def test_gunicorn_logs_json_too(gunicorn_settings):
     """REQ-OBS-001: gunicorn's own lines use the app's formatter."""
     assert gunicorn_settings["logconfig_dict"]["formatters"]["json"]["()"] is JsonFormatter
+
+
+def test_stub_sources_keep_the_order_of_the_real_ones(monkeypatch):
+    """REQ-PERF-004: the stubs wait in the same order as the real sources (VIES, then the Firmenbuch, then BMF and
+    GISA; REQ-FUNC-039), so the throughput test measures the time a check really takes."""
+    from checks import runner
+
+    real = list(runner.ADAPTERS)
+    monkeypatch.setattr(runner, "ADAPTERS", list(real))  # stub_wsgi replaces it; undone after the test
+    from loadtest import stub_wsgi
+
+    stub_wsgi.stub_sources()
+    stubbed = {adapter.source: adapter for adapter in runner.ADAPTERS}
+    for adapter in real:
+        assert tuple(stubbed[adapter.source].depends_on) == tuple(adapter.depends_on)
+    assert any(adapter.depends_on for adapter in real)  # the chain exists, so the check above means something

@@ -38,6 +38,9 @@ class StubAdapter(SourceAdapter):
         self.real = real
         self.source = real.source
         self.checks = real.checks
+        # The same order as the real sources (VIES, then the Firmenbuch, then BMF and GISA; SCRUM-96), so a check
+        # waits as long as it would in production. The stubs pass nothing on: their results are UNKNOWN.
+        self.depends_on = real.depends_on
         self.seconds = seconds
 
     def applies_to(self, partner):
