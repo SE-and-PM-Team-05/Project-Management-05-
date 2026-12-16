@@ -151,7 +151,7 @@ Then put `KEYCLOAK_CLIENT_SECRET=local-dev-secret` in your `.env`. Locally there
 | `KEYCLOAK_CLIENT_SECRET` | when debug is off | – | Secret of the `bizpartnercheck` client; the same value Keycloak got as `KEYCLOAK_CLIENT_SECRET` when it imported the realm. |
 | `FIRMENBUCH_API_KEY` | for the Firmenbuch check | – | JustizOnline API key for the Firmenbuch web service (operator credential, C8). Without it `inCompanyRegister` is UNKNOWN / SOURCE_UNAVAILABLE. Never commit it. |
 | `GISA_API_KEY` | for the GISA check | – | API key for GISA's public interface V2 (operator credential, C8; issued on gisa.gv.at with ID Austria, expires after one year). Without it `inBusinessLicenseRegister` is UNKNOWN / SOURCE_UNAVAILABLE. Never commit it. |
-| `GISA_DETAILS_PER_MINUTE` | no | `100` | `GetGewerbeV2` calls per minute one app process may make. GISA allows 200 per minute per key and the count is kept per process, so set it to 200 divided by `WEB_CONCURRENCY` (2 processes by default). |
+| `GISA_DETAILS_PER_MINUTE` | no | 200 / `WEB_CONCURRENCY` (100) | `GetGewerbeV2` calls per minute, retries included, one app process may make. GISA allows 200 per minute per key and the count is kept per process, so the default gives each process its share. Set it only with several instances: 200 / (instances × `WEB_CONCURRENCY`). |
 
 ### Test names and SRS requirement IDs
 
