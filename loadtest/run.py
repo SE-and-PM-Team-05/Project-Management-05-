@@ -30,7 +30,9 @@ from pathlib import Path
 import requests
 
 CHECKS_PATH = "/api/v1/checks"
-CLIENT_TIMEOUT = 30  # seconds; a check answers within about 8 s, so a longer wait counts as a failure
+# Seconds; the same as gunicorn's provisional timeout (docs/capacity.md). A synchronous API check answers within 24 s
+# (VIES, Firmenbuch and GISA 8 s each, SRS REQ-INT-013), so a longer wait counts as a failure.
+CLIENT_TIMEOUT = 30
 P95_LIMIT = 10.0  # REQ-PERF-001
 ALLOWED_THROUGHPUT_STATUSES = {200, 429}  # REQ-PERF-004: no errors other than 429
 MIN_SHARE_SENT_ON_TIME = 0.95

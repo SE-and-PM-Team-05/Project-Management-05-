@@ -5,7 +5,7 @@
 | Test | Requirement | Against | Passes when |
 |---|---|---|---|
 | `latency` | REQ-PERF-001: p95 ≤ 10 s "with 100 requests against real sources" | production, real sources | all 100 checks answer 200 and the 95th percentile of their response times is ≤ 10 s |
-| `throughput` | REQ-PERF-004: 200 checks per minute for 5 minutes, no errors other than 429 | a **test service with stub sources** on a copy of the database | every answer is 200 or 429, none fails or times out (30 s), and ≥ 95 % of the 1,000 checks were sent within 1 s of their planned time |
+| `throughput` | REQ-PERF-004: 200 checks per minute for 5 minutes, no errors other than 429 | a **test service with stub sources** on a copy of the database | every answer is 200 or 429, none fails or times out (30 s, the same as gunicorn's provisional timeout; docs/capacity.md), and ≥ 95 % of the 1,000 checks were sent within 1 s of their planned time |
 
 The times are measured at the client, network included, so they are a little worse than the server's. The server's own time per request is the `durationMs` of its log line (docs/observability.md). The 95th percentile uses the nearest-rank method: with 100 checks, it is the 95th fastest.
 
@@ -44,7 +44,7 @@ Running 200 checks a minute for 5 minutes against the real sources would send VI
    ```
 5. **Clean up:** suspend or delete the test service and delete the Neon branch.
 
-The capacity analysis expects the free instance (0.1 CPU) to fail this test because of CPU, and the 0.5 CPU instance to pass (docs/capacity.md, section 2). If it fails, the summary shows how: answers that are neither 200 nor 429, or timeouts, mean the server is overloaded, and their request IDs can be looked up in the test service's log. To find the limit, repeat with `--rate 100`, `150`, and so on. To simulate a source outage, set `LOADTEST_SOURCE_SECONDS=8,8` on the test service: every check then waits the full budget, which is the case that needs 32 threads.
+The capacity analysis expects the free instance (0.1 CPU) to fail this test because of CPU, and the 0.5 CPU instance to pass (docs/capacity.md, section 2). If it fails, the summary shows how: answers that are neither 200 nor 429, or timeouts, mean the server is overloaded, and their request IDs can be looked up in the test service's log. To find the limit, repeat with `--rate 100`, `150`, and so on. To simulate an outage, set `LOADTEST_SOURCE_SECONDS=8,8` on the test service: every stub then waits its full budget, and since the stubs run in the same chain as the real sources (VIES, then the Firmenbuch, then BMF and GISA), every check takes 24 s. That is the case of three sources down at once, which the sizes in docs/capacity.md don't cover, so expect timeouts there. The single-source outage that sizes the threads (about 10 s per check, 40 threads) can't be set with the stubs, which all wait the same time.
 
 **Locally** (no Render needed, but your laptop is not the production instance): run PostgreSQL, `python -m loadtest.seed …` against it, then `DJANGO_DEBUG=true gunicorn loadtest.stub_wsgi:application` and `python -m loadtest.run throughput --url http://127.0.0.1:8000 --tokens tokens.txt`.
 
