@@ -577,3 +577,62 @@ def test_req_int_013_each_call_has_its_own_limit_without_a_budget():
         [result] = GisaAdapter().run(BY_FN, time.monotonic() + 100)
     assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "TIMEOUT"})
     assert post.call_args_list[0].kwargs["timeout"] <= gisa.CALL_BUDGET
+
+
+# --- Review of #85: fail fast when GISA hangs, and keep the quota with retries and several processes ---
+
+
+def test_req_int_013_hanging_gisa_ends_a_web_check_after_the_first_failed_license(monkeypatch):
+    """REQ-INT-013, REQ-REL-003: if GISA hangs on the license details, a web check (no budget) gives up after the
+    first license that fails, not after all 55 have run into their own time limit (review of #85)."""
+    monkeypatch.setattr(gisa, "PARALLEL_DETAILS", 5)
+    monkeypatch.setattr(gisa, "CALL_BUDGET", 0.3)
+    search_answer = (MANY / "search.xml").read_bytes()
+    details_calls = []
+
+    def post(url, data, timeout, **kwargs):
+        if b"SearchPersonJur" in data:
+            return mock.Mock(status_code=200, content=search_answer)
+        details_calls.append(timeout)
+        time.sleep(timeout)
+        raise requests.Timeout()
+
+    with mock.patch("checks.sources.http.requests.post", side_effect=post):
+        started = time.monotonic()
+        [result] = GisaAdapter().run(BIG_BUILDER, started + 100)
+        took = time.monotonic() - started
+    assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "TIMEOUT"})
+    # One round of 5 calls (with their retries) takes about 0.3 s; all 11 rounds would take about 3.3 s.
+    assert took < 1.5
+    assert len(details_calls) < 20
+
+
+def test_req_int_013_a_retry_counts_against_the_quota(monkeypatch):
+    """REQ-INT-013: GISA counts every call, so a retried license uses two calls of the quota."""
+    monkeypatch.setattr(gisa, "DETAILS_QUOTA", CallQuota(10))
+    result, post = run(BY_FN, search(HIT), mock.Mock(status_code=503, content=b""), details())
+    assert result.result == TRUE
+    assert len(gisa.DETAILS_QUOTA.calls) == 2
+
+
+def test_req_int_013_no_retry_without_a_free_call_of_the_quota(monkeypatch):
+    """REQ-INT-013: when the quota has no call left for the retry, there is no retry (never above the quota)."""
+    monkeypatch.setattr(gisa, "DETAILS_QUOTA", CallQuota(1))
+    result, post = run(BY_FN, search(HIT), mock.Mock(status_code=503, content=b""), details())
+    assert post.call_count == 2  # the search and one detail call, no retry
+    assert (result.result, result.reason) == (UNKNOWN, SOURCE_UNAVAILABLE)
+
+
+@pytest.mark.parametrize(
+    ("environ", "per_minute"),
+    [
+        ({}, 100),  # gunicorn.conf.py's default of 2 processes
+        ({"WEB_CONCURRENCY": "4"}, 50),
+        ({"WEB_CONCURRENCY": "1"}, 200),
+        ({"WEB_CONCURRENCY": "4", "GISA_DETAILS_PER_MINUTE": "25"}, 25),  # e.g. 2 instances × 4 processes
+    ],
+)
+def test_req_int_013_quota_is_shared_between_the_processes(environ, per_minute):
+    """REQ-INT-013: by default each gunicorn process gets 200 / WEB_CONCURRENCY calls per minute, so all of them
+    together stay within GISA's 200; GISA_DETAILS_PER_MINUTE overrides it (several instances)."""
+    assert gisa.details_per_minute(environ) == per_minute

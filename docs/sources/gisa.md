@@ -45,14 +45,20 @@ its own `GetGewerbeV2` call (up to 0.83 s live), so:
 
 - **In parallel:** `PARALLEL_DETAILS` (5) calls at a time; 55 licenses take about 10 s instead of 46 s.
 - **Within the quota:** GISA allows 200 `GetGewerbeV2` calls per minute per key. `DETAILS_QUOTA` counts the calls
-  of the last 60 s and makes the next one wait for a free call. The count is kept per app process, so each
-  process may use `GISA_DETAILS_PER_MINUTE` (default 100, for gunicorn's `--workers 2`).
+  of the last 60 s, retries included, and makes the next one wait for a free call; a retry without a free call is
+  skipped. The count is kept per app process, so each process gets 200 / `WEB_CONCURRENCY` by default; with
+  several instances set `GISA_DETAILS_PER_MINUTE` to 200 / (instances × `WEB_CONCURRENCY`) (docs/capacity.md).
+- **Fail fast:** as soon as one license can't be read (GISA down, an error answer), the others are not waited for
+  and the check is UNKNOWN / SOURCE_UNAVAILABLE at once, so a hanging GISA can't hold a web check for 11 rounds
+  of 8 s (review of #85).
 - **Each call** gets at most `CALL_BUDGET` (8 s), its one retry included, also when the check has no budget.
 - **Web form:** no time budget for GISA (REQ-INT-013); the runner only stops it after `UNBUDGETED_LIMIT`
   (100 s) so a hanging GISA can't hold a gunicorn worker past its 120 s timeout.
 - **Synchronous API call:** GISA keeps its 8 s budget. If the licenses can't all be read in time (or the quota
   has no free call in time), the result is UNKNOWN (by FN: NO_DETAILS_FOUND; by name: AMBIGUOUS_MATCH) with
-  the licenses listed from the search answer alone, never a TRUE or FALSE from a partial list. Such a list has
+  the licenses listed from the search answer alone, never a TRUE or FALSE from a partial list. A detail call
+  that times out right at the deadline counts as "out of time", so an API check can show NO_DETAILS_FOUND when
+  GISA is in fact down; the web form, without a budget, shows SOURCE_UNAVAILABLE then. Such a list has
   no `status`, `responsiblePerson` or `activeSince`. Asynchronous API checks (SCRUM-102) will have no GISA
   budget, like the web form.
 

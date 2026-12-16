@@ -43,7 +43,7 @@ def attempt_timeout(deadline, attempt):
     return usable * FIRST_ATTEMPT_SHARE if attempt == 1 else usable
 
 
-def post_within_budget(url, deadline, source="source", is_final=None, **kwargs):
+def post_within_budget(url, deadline, source="source", is_final=None, before_retry=None, **kwargs):
     """POST to `url` and return (response, UTC time of the attempt that answered).
 
     A transient error (network error, timeout, HTTP 5xx) is retried once if time is left before
@@ -53,12 +53,14 @@ def post_within_budget(url, deadline, source="source", is_final=None, **kwargs):
     the adapter to read; raises SourceUnavailable when none arrives in time. `is_final(response)` can mark a
     5xx answer that asking again won't change (a SOAP 1.1 fault); it is returned too, not retried.
 
-    `kwargs` go to requests.post (json=, data=, headers=); `source` names the source in the log.
+    `before_retry()` is called before the second attempt; if it returns False there is no retry (GISA uses it to
+    count the retry against its quota, SCRUM-100). `kwargs` go to requests.post (json=, data=, headers=); `source`
+    names the source in the log.
     """
     error = "TIMEOUT"
     for attempt in (1, 2):
         timeout = attempt_timeout(deadline, attempt)
-        if timeout is None:
+        if timeout is None or (attempt == 2 and before_retry is not None and not before_retry()):
             break
         queried_at = utc_now()
         started = time.monotonic()

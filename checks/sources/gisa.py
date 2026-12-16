@@ -37,7 +37,7 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -60,9 +60,20 @@ ACTION = SERVICE_NS + "/IGisaPublic/"
 # Each license is read with its own GetGewerbeV2 call (up to 0.83 s live, SCRUM-84), this many at a time. A large
 # builder has about 55 licenses (PORR Bau GmbH), so reading them one by one would take about 46 s.
 PARALLEL_DETAILS = 5
-# GISA allows 200 GetGewerbeV2 calls per minute per API key. The count is kept per process, so with gunicorn's
-# `--workers 2` (README, Deployment) each process may use half. Set GISA_DETAILS_PER_MINUTE to 200 / workers.
-DETAILS_PER_MINUTE = int(os.environ.get("GISA_DETAILS_PER_MINUTE", "100"))
+# GISA allows 200 GetGewerbeV2 calls per minute per API key, retries included. The count is kept per process, so by
+# default each gunicorn process (WEB_CONCURRENCY, gunicorn.conf.py) gets an equal share. With several instances,
+# set GISA_DETAILS_PER_MINUTE to 200 / (instances × processes) (docs/capacity.md).
+QUOTA_PER_MINUTE = 200
+
+
+def details_per_minute(environ=os.environ):
+    """GISA_DETAILS_PER_MINUTE if set, else this process's share of the key's quota: 200 / WEB_CONCURRENCY."""
+    if environ.get("GISA_DETAILS_PER_MINUTE"):
+        return int(environ["GISA_DETAILS_PER_MINUTE"])
+    return QUOTA_PER_MINUTE // max(int(environ.get("WEB_CONCURRENCY") or 2), 1)
+
+
+DETAILS_PER_MINUTE = details_per_minute()
 # Each GISA call, including its one retry, gets at most this long, also when the check itself has no budget.
 CALL_BUDGET = 8.0
 # Reading stops this long before the deadline, so the adapter answers before the runner cuts it off.
@@ -146,7 +157,7 @@ def _is_fault(element):
     return element is not None and _local(element.tag) == "Fault"
 
 
-def _call(operation, soap_xml, deadline):
+def _call(operation, soap_xml, deadline, before_retry=None):
     """POST one request within CALL_BUDGET and `deadline`; return (the operation's result element, UTC time).
 
     Raises SourceUnavailable for no answer in time, a SOAP fault, Returncode ERROR or any other answer: only the
@@ -155,6 +166,7 @@ def _call(operation, soap_xml, deadline):
     response, queried_at = post_within_budget(
         GISA_URL,
         min(deadline, time.monotonic() + CALL_BUDGET),
+        before_retry=before_retry,
         source="GISA",
         # SOAP 1.1 sends faults with HTTP 500; the service rejected the request itself, so no retry.
         is_final=lambda reply: _is_fault(_body_element(reply.content)),
@@ -343,7 +355,13 @@ class GisaAdapter(SourceAdapter):
             if not DETAILS_QUOTA.take(stop):
                 raise OutOfTime
             try:
-                result, answered_at = _call("GetGewerbeV2", build_details_request(key, hit["gisaNumber"]), stop)
+                # The retry needs a call of the quota too (GISA counts every call).
+                result, answered_at = _call(
+                    "GetGewerbeV2",
+                    build_details_request(key, hit["gisaNumber"]),
+                    stop,
+                    before_retry=lambda: DETAILS_QUOTA.take(stop),
+                )
             except SourceUnavailable as error:
                 if error.code == "TIMEOUT" and time.monotonic() >= stop - DEADLINE_MARGIN:
                     raise OutOfTime from error  # the check's deadline cut the call short, not GISA
@@ -355,7 +373,9 @@ class GisaAdapter(SourceAdapter):
         try:
             # Each call runs in a copy of this thread's context, so the request ID reaches its log lines (REQ-OBS-001).
             futures = [pool.submit(contextvars.copy_context().run, read, hit) for hit in hits]
-            _, pending = wait(futures, timeout=max(stop - time.monotonic(), 0))
+            # FIRST_EXCEPTION: one license GISA can't answer makes the whole list unusable, so stop at once instead of
+            # waiting for the others; a hanging GISA otherwise held a web check for 11 rounds × 8 s (review of #85).
+            _, pending = wait(futures, timeout=max(stop - time.monotonic(), 0), return_when=FIRST_EXCEPTION)
             failures = [f.exception() for f in futures if f.done() and f.exception() is not None]
         finally:
             # Calls still running end by `stop` on their own; the ones not started yet are dropped.
