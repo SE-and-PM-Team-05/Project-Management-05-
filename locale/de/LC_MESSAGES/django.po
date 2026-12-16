@@ -195,10 +195,6 @@ msgid "Enter a company name."
 msgstr "Geben Sie einen Firmennamen ein."
 
 #: checks/forms.py
-msgid "Enter a list of license codes."
-msgstr "Geben Sie eine Liste von Gewerbecodes ein."
-
-#: checks/forms.py
 msgid "Enter at most %(max)s characters."
 msgstr "Geben Sie höchstens %(max)s Zeichen ein."
 
@@ -607,17 +603,13 @@ msgstr "Nur die UID-Nummer ist erforderlich; die anderen Felder sind optional."
 msgid "Please correct the fields marked below. Nothing was checked."
 msgstr "Bitte korrigieren Sie die unten markierten Felder. Es wurde nichts geprüft."
 
-#: templates/checks/check_form.html
+#: templates/checks/result.html
 msgid "Required license codes"
 msgstr "Erforderliche Gewerbecodes"
 
 #: templates/checks/check_form.html
 msgid "Run check"
 msgstr "Prüfung starten"
-
-#: templates/checks/check_form.html
-msgid "Separate several codes with commas"
-msgstr "Mehrere Codes mit Kommas trennen"
 
 #: templates/checks/check_form.html
 msgid "VAT number"
@@ -1174,6 +1166,14 @@ msgstr "Die Prüfungen haben sich geändert, seit Sie diese Seite geöffnet habe
 msgid "The number of checks changed since you opened this page, so nothing was deleted. Check the new numbers below and confirm again."
 msgstr "Die Anzahl der Prüfungen hat sich geändert, seit Sie diese Seite geöffnet haben, daher wurde nichts gelöscht. Prüfen Sie die neuen Zahlen unten und bestätigen Sie erneut."
 
+#: templates/checks/check_form.html
+msgid ""
+"Checking the partner in all registers. For a company with many business "
+"licenses this can take up to a minute; please keep this page open."
+msgstr ""
+"Der Partner wird in allen Registern geprüft. Bei einem Unternehmen mit vielen "
+"Gewerbeberechtigungen kann das bis zu einer Minute dauern; bitte lassen Sie "
+"diese Seite geöffnet."
 
 #: templates/base.html templates/500.html templates/admin/base_site.html templates/legal/privacy.html templates/legal/impressum.html
 msgid "Privacy notice"
