@@ -8,6 +8,10 @@ from . import log
 
 logger = logging.getLogger(__name__)
 
+# The public health check (REQ-OBS-002) is not a request of any organization or user, and anyone may call it as often
+# as they like; auditing it would let them fill the audit log (review of SCRUM-37).
+NOT_AUDITED = ("/api/v1/health",)
+
 
 class ApiAuditMiddleware:
     """Record every call under /api/ in the audit log, including rejected ones (REQ-FUNC-061).
@@ -23,7 +27,7 @@ class ApiAuditMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
-        if request.path.startswith(API_PREFIX):
+        if request.path.startswith(API_PREFIX) and request.path not in NOT_AUDITED:
             try:
                 log.record_api_request(request, response, token=self.sent_token(request))
             except Exception:

@@ -21,7 +21,9 @@ Change this page in a pull request before changing the keys in code, so all thre
 - NOT_APPLICABLE results have no `details`.
 - UNKNOWN / SOURCE_UNAVAILABLE: `details` holds only `error`, a short language-neutral code such as `"TIMEOUT"`,
   `"HTTP_500"` or `"NOT_CONFIGURED"` (`SourceAdapter.unavailable` in `checks/sources/base.py`, the same for every
-  source). It is empty only when the runner cuts the check off at the end of its budget (`checks/runner.py`).
+  source). The runner writes the same field when it gives up on a source itself (`checks/runner.py`): `"TIMEOUT"`
+  when the source is still running at the end of its budget, `"ADAPTER_ERROR"` when the adapter raised an
+  exception. `details` is empty only for a check the adapter declared but returned no result for.
 
 ## `inCompanyRegister` (Firmenbuch, REQ-FUNC-035)
 

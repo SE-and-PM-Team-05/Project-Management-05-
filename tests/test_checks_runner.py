@@ -11,6 +11,7 @@ from checks import runner
 from checks.results import TRUE, Partner, utc_now
 from checks.sources.base import SourceAdapter
 from checks.sources.http import SourceUnavailable, post_within_budget
+from checks.sources.vies import ViesAdapter
 
 PARTNER = Partner(vat_number="ATU12345678", company_name="Muster Bau GmbH")
 URL = "https://source.example/check"
@@ -110,8 +111,8 @@ def test_req_rel_003_client_error_is_not_retried():
     assert post.call_count == 1
 
 
-def test_req_int_013_retry_gets_only_the_time_that_is_left():
-    """Verifies REQ-INT-013."""
+def test_req_int_013_first_attempt_gets_half_and_the_retry_the_rest():
+    """Verifies REQ-INT-013, REQ-REL-003."""
 
     def slow_timeout(url, timeout, **kwargs):
         time.sleep(0.2)
@@ -121,8 +122,54 @@ def test_req_int_013_retry_gets_only_the_time_that_is_left():
         with pytest.raises(SourceUnavailable):
             post_within_budget(URL, time.monotonic() + 8)
     first, second = (call.kwargs["timeout"] for call in post.call_args_list)
-    assert first <= 8
-    assert second <= first - 0.2
+    assert first <= 4
+    assert first < second <= 8 - 0.2
+
+
+STALL = "stall"
+
+
+def attempts(*steps):
+    """A requests.post side effect: per attempt, STALL (wait the whole timeout, then time out) or an answer."""
+    steps = list(steps)
+
+    def post(url, timeout, **kwargs):
+        step = steps.pop(0)
+        if step == STALL:
+            time.sleep(timeout)
+            raise requests.Timeout()
+        return step
+
+    return post
+
+
+def test_req_rel_003_stalled_first_attempt_leaves_time_for_the_retry():
+    """Verifies REQ-REL-003, REQ-INT-013."""
+    with mock.patch("checks.sources.http.requests.post", side_effect=attempts(STALL, response(200))) as post:
+        answer, _ = post_within_budget(URL, time.monotonic() + 1)
+    assert answer.status_code == 200
+    assert post.call_count == 2
+
+
+def test_req_rel_001_vies_stalls_then_answers_gives_the_normal_result(monkeypatch):
+    """Verifies REQ-REL-001, REQ-REL-003."""
+    monkeypatch.setattr(runner, "SOURCE_TIME_BUDGET", 1.0)
+    answer = mock.Mock(status_code=200)
+    answer.json.return_value = {"valid": True, "name": "MUSTER BAU GMBH", "address": "---"}
+    with mock.patch("checks.sources.http.requests.post", side_effect=attempts(STALL, answer)):
+        results = runner.run_checks(PARTNER, adapters=[ViesAdapter()])
+    assert [(r.check, r.result) for r in results] == [("vatValid", TRUE), ("nameMatchesVat", TRUE)]
+
+
+def test_req_rel_001_source_failing_both_attempts_still_reports_why(monkeypatch):
+    """Verifies REQ-REL-001, REQ-INT-013."""
+    monkeypatch.setattr(runner, "SOURCE_TIME_BUDGET", 2.0)
+    with mock.patch("checks.sources.http.requests.post", side_effect=attempts(STALL, STALL)) as post:
+        results = runner.run_checks(PARTNER, adapters=[ViesAdapter()])
+    assert post.call_count == 2
+    # The adapter answered in time with its own error code, not the runner's bare overrun result.
+    expected = ("UNKNOWN", "SOURCE_UNAVAILABLE", {"error": "TIMEOUT"})
+    assert [(r.result, r.reason, r.details) for r in results] == [expected, expected]
 
 
 def test_req_int_013_no_attempt_after_the_deadline():
