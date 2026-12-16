@@ -1,20 +1,23 @@
-{% load i18n %}{% get_current_language as LANGUAGE_CODE %}<!doctype html>
+{% load i18n static %}{% get_current_language as LANGUAGE_CODE %}<!doctype html>
 {# Standalone on purpose: Django renders this page without a request, so base.html's menu can't be used (REQ-INT-005). #}
 <html lang="{{ LANGUAGE_CODE }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% translate "Something went wrong" %} – BizPartnerCheck</title>
-  <style>body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }</style>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
+  <header class="site-header"><div class="container"><a class="brand" href="/">BizPartnerCheck</a></div></header>
+  <main class="container">
   <h1>{% translate "Something went wrong" %}</h1>
   <p>{% translate "Something went wrong on our side. Please try again later." %}</p>
-  <p><a href="/">{% translate "Go to the start page" %}</a></p>
+  <p><a class="button" href="/">{% translate "Go to the start page" %}</a></p>
+  </main>
   {# REQ-FUNC-048 on every HTML page. #}
   {# REQ-COMP-001: the privacy notice and the Impressum here too; {% url %} needs no request. #}
-  <footer>{% translate "Informational only; source data is not guaranteed complete or current. BizPartnerCheck carries no liability; the contracting decision remains with the customer." %}
+  <footer class="site-footer"><div class="container">{% translate "Informational only; source data is not guaranteed complete or current. BizPartnerCheck carries no liability; the contracting decision remains with the customer." %}
     <a href="{% url 'privacy' %}">{% translate "Privacy notice" %}</a>
-    · <a href="{% url 'impressum' %}">{% translate "Legal notice (Impressum)" %}</a></footer>
+    · <a href="{% url 'impressum' %}">{% translate "Legal notice (Impressum)" %}</a></div></footer>
 </body>
 </html>
