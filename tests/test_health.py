@@ -213,3 +213,14 @@ def test_runner_marks_a_budget_overrun_as_timeout(monkeypatch):
         ("slowCheck", "SOURCE_UNAVAILABLE", {"error": "TIMEOUT"}),
         ("brokenCheck", "SOURCE_UNAVAILABLE", {"error": "ADAPTER_ERROR"}),
     ]
+
+
+def test_health_calls_are_not_audited(client, db):
+    """REQ-OBS-002, REQ-FUNC-061: the public health check writes no audit entry, so anyone calling it can't fill the
+    audit log; other calls under /api/, also anonymous ones, still do."""
+    from audit.models import AuditEntry
+
+    assert client.get(URL).status_code == 200
+    assert not AuditEntry.objects.exists()
+    client.get("/api/v1/checks")
+    assert AuditEntry.objects.filter(action=AuditEntry.Action.API_REQUEST).count() == 1
