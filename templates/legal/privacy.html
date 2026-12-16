@@ -3,7 +3,7 @@
 {% block title %}{% translate "Privacy notice" %} – BizPartnerCheck{% endblock %}
 {% block content %}
   {# REQ-COMP-001: privacy notice, linked from every page. Facts must match the schema and the hosting (REQ-COMP-005, REQ-COMP-006).
-     Promise only what the app does today: "Org Admin deletes checks" comes with SCRUM-103. Log retention is Render's for the
+     Promise only what the app does today (deleting checks: SCRUM-103, checks/deletion.py). Log retention is Render's for the
      workspace plan (Hobby 7 days, Pro 14, Scale 30; render.com/docs/logging); change it here when the plan changes. #}
   <h1>{% translate "Privacy notice" %}</h1>
   <p><em>{% translate "Draft – the final wording is reviewed by the customer before the service is used beyond testing." %}</em></p>
@@ -28,7 +28,7 @@
   <h2>{% translate "How long we keep it" %}</h2>
   <ul>
     <li>{% translate "Accounts and organizations until they are deleted. When an account is deleted, stored checks keep the name of the person who started them as evidence." %}</li>
-    <li>{% translate "Checks until the organization is deleted." %}</li>
+    <li>{% translate "Checks until an Org Admin deletes them or the organization is deleted; deletion is complete." %}</li>
     <li>{% translate "The audit log until the organization is deleted." %}</li>
     <li>{% translate "Server logs for 7 days. Database backups for about 7 days, so deleted data is also gone from the backups after that." %}</li>
   </ul>

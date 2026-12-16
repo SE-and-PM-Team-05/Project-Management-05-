@@ -1268,8 +1268,8 @@ msgid "Accounts and organizations until they are deleted. When an account is del
 msgstr "Konten und Organisationen, bis sie gelöscht werden. Wird ein Konto gelöscht, behalten gespeicherte Prüfungen den Namen der Person, die sie gestartet hat, als Nachweis."
 
 #: templates/legal/privacy.html
-msgid "Checks until the organization is deleted."
-msgstr "Prüfungen, bis die Organisation gelöscht wird."
+msgid "Checks until an Org Admin deletes them or the organization is deleted; deletion is complete."
+msgstr "Prüfungen, bis ein Org-Admin sie löscht oder die Organisation gelöscht wird; die Löschung ist vollständig."
 
 #: templates/legal/privacy.html
 msgid "The audit log until the organization is deleted."
