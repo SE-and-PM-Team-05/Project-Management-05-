@@ -11,6 +11,8 @@ from .api_auth import authenticate_token, bearer_value
 logger = logging.getLogger(__name__)
 
 API_PREFIX = "/api/"
+# Public endpoints under /api/ that ignore the Authorization header (REQ-INT-011: every endpoint except health).
+PUBLIC_API_PATHS = {"/api/v1/health"}
 
 
 class ForcePasswordChangeMiddleware:
@@ -49,7 +51,7 @@ class ApiTokenMiddleware:
     def __call__(self, request):
         request.api_token = None
         header = request.headers.get("Authorization")
-        if header is None or not request.path.startswith(API_PREFIX):
+        if header is None or not request.path.startswith(API_PREFIX) or request.path in PUBLIC_API_PATHS:
             return self.get_response(request)
 
         try:

@@ -18,5 +18,7 @@ ENV KC_PROXY_HEADERS=xforwarded
 # ponytail: tuned by guess for 512 MB; if it still runs out of memory, use an instance with more memory instead.
 ENV JAVA_OPTS_KC_HEAP="-Xms64m -Xmx224m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -Xss512k"
 ENV KC_DB_POOL_MAX_SIZE=5
+# Log lines as JSON, like the app's (REQ-OBS-001).
+ENV KC_LOG_CONSOLE_OUTPUT=json
 ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]
 CMD ["start", "--optimized", "--import-realm"]
