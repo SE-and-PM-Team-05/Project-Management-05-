@@ -1153,8 +1153,8 @@ msgid "Server logs:"
 msgstr "Server-Logs:"
 
 #: templates/legal/privacy.html
-msgid "technical records of requests, kept for at most 30 days, to run the service and find errors (Art. 6(1)(f) GDPR)."
-msgstr "Technische Aufzeichnungen von Anfragen, höchstens 30 Tage lang gespeichert, um den Dienst zu betreiben und Fehler zu finden (Art. 6 Abs. 1 lit. f DSGVO)."
+msgid "technical records of requests, which our hosting provider keeps for 7 days, to run the service and find errors (Art. 6(1)(f) GDPR)."
+msgstr "Technische Aufzeichnungen von Anfragen, die unser Hosting-Anbieter 7 Tage lang aufbewahrt, um den Dienst zu betreiben und Fehler zu finden (Art. 6 Abs. 1 lit. f DSGVO)."
 
 #: templates/legal/privacy.html
 msgid "Where the data goes"
@@ -1177,16 +1177,16 @@ msgid "Accounts and organizations until they are deleted. When an account is del
 msgstr "Konten und Organisationen, bis sie gelöscht werden. Wird ein Konto gelöscht, behalten gespeicherte Prüfungen den Namen der Person, die sie gestartet hat, als Nachweis."
 
 #: templates/legal/privacy.html
-msgid "Checks until an Org Admin deletes them or the organization is deleted; deletion is complete."
-msgstr "Prüfungen, bis ein Org-Admin sie löscht oder die Organisation gelöscht wird; die Löschung ist vollständig."
+msgid "Checks until the organization is deleted."
+msgstr "Prüfungen, bis die Organisation gelöscht wird."
 
 #: templates/legal/privacy.html
 msgid "The audit log until the organization is deleted."
 msgstr "Das Audit-Log, bis die Organisation gelöscht wird."
 
 #: templates/legal/privacy.html
-msgid "Server logs for at most 30 days, database backups for at most 7 days: deleted data is gone from the backups after 7 days."
-msgstr "Server-Logs höchstens 30 Tage, Datenbank-Backups höchstens 7 Tage: Gelöschte Daten sind nach 7 Tagen auch aus den Backups entfernt."
+msgid "Server logs for 7 days. Database backups for about 7 days, so deleted data is also gone from the backups after that."
+msgstr "Server-Logs 7 Tage. Datenbank-Backups etwa 7 Tage, sodass gelöschte Daten danach auch aus den Backups entfernt sind."
 
 #: templates/legal/privacy.html
 msgid "Cookies"
