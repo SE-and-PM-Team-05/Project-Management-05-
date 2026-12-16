@@ -6,6 +6,7 @@ are in the service namespace; their children (uidAuftraggeber, hfuListeDgJN, ...
 """
 
 import logging
+import time
 import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 
@@ -56,8 +57,10 @@ def query_hfu(organization_uid, partner_uid, stichtag, deadline):
         timeout = attempt_timeout(deadline, attempt)
         if timeout is None:
             break
+        started = time.monotonic()
         try:
             response = requests.post(HFU_URL, data=soap_xml, headers=HEADERS, timeout=timeout)
+            logger.info("HFU attempt %s: HTTP %s in %.2f s", attempt, response.status_code, time.monotonic() - started)
         except requests.Timeout:
             error = "TIMEOUT"
         except requests.RequestException:
@@ -77,7 +80,7 @@ def query_hfu(organization_uid, partner_uid, stichtag, deadline):
                 raise HfuUnavailable(f"HTTP_{response.status_code}")
             else:
                 error = f"HTTP_{response.status_code}"
-        logger.warning("HFU attempt %s failed: %s", attempt, error)
+        logger.warning("HFU attempt %s failed after %.2f s: %s", attempt, time.monotonic() - started, error)
     raise HfuUnavailable(error)
 
 

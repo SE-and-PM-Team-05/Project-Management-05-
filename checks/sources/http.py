@@ -61,6 +61,7 @@ def post_within_budget(url, deadline, source="source", is_final=None, **kwargs):
         if timeout is None:
             break
         queried_at = utc_now()
+        started = time.monotonic()
         try:
             response = requests.post(url, timeout=timeout, **kwargs)
         except requests.Timeout:
@@ -69,7 +70,9 @@ def post_within_budget(url, deadline, source="source", is_final=None, **kwargs):
             error = "NETWORK_ERROR"
         else:
             if response.status_code < 500 or (is_final and is_final(response)):
+                # Logged so the live answer times show whether the split budget fits each source (SCRUM-105).
+                logger.info("%s attempt %s answered in %.2f s", source, attempt, time.monotonic() - started)
                 return response, queried_at
             error = f"HTTP_{response.status_code}"
-        logger.warning("%s attempt %s failed: %s", source, attempt, error)
+        logger.warning("%s attempt %s failed after %.2f s: %s", source, attempt, time.monotonic() - started, error)
     raise SourceUnavailable(error)
