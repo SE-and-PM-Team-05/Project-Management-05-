@@ -1,12 +1,14 @@
-"""SCRUM-81, SCRUM-82: GISA adapter, active licenses with the responsible person (REQ-FUNC-036) and the
-requested licenses (REQ-FUNC-037). GISA is always mocked.
+"""SCRUM-81, SCRUM-100: GISA adapter, every license of the partner with its status and responsible person
+(REQ-FUNC-036), read in parallel within GISA's quota and the time budget (REQ-INT-013). GISA is always mocked.
 
 The fixtures follow the service's XSDs (GisaPublicV2.svc?SingleWSDL) and the live answers recorded on 02.12.2026
 (SCRUM-84, docs/sources/gisa.md); their values are made up, except in the tests named "live".
 """
 
+import threading
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -23,7 +25,8 @@ from checks.results import (
     Partner,
 )
 from checks.runner import run_checks
-from checks.sources.gisa import GISA_URL, MAX_DETAILS, SERVICE_NS, GisaAdapter
+from checks.sources import gisa
+from checks.sources.gisa import GISA_URL, SERVICE_NS, CallQuota, GisaAdapter
 from checks.sources.registry import validate
 
 SOAP = "http://schemas.xmlsoap.org/soap/envelope/"
@@ -33,6 +36,14 @@ TEST_KEY = "test-gisa-key"
 @pytest.fixture(autouse=True)
 def api_key(monkeypatch):
     monkeypatch.setenv("GISA_API_KEY", TEST_KEY)
+
+
+@pytest.fixture(autouse=True)
+def one_at_a_time(monkeypatch):
+    """Licenses are read one after another unless a test says otherwise, so the mocked answers keep their order;
+    and each test starts with GISA's quota unused."""
+    monkeypatch.setattr(gisa, "PARALLEL_DETAILS", 1)
+    monkeypatch.setattr(gisa, "DETAILS_QUOTA", CallQuota(100))
 
 
 @pytest.fixture(autouse=True)
@@ -130,23 +141,12 @@ BY_FN = Partner(vat_number="ATU12345678", company_register_number="123456a")
 BY_VIES_NAME = Partner(vat_number="ATU12345678", vies_name="MUSTER BAU GMBH")
 
 
-def run_both(partner, *responses):
-    """Both GISA results (inBusinessLicenseRegister, hasRequiredLicenses) and the mocked post."""
+def run(partner, *responses, budget=8):
+    """The inBusinessLicenseRegister result of a synchronous check (8 s budget) and the mocked post."""
     with mock.patch("checks.sources.http.requests.post", side_effect=list(responses)) as post:
-        register, required = GisaAdapter().run(partner, time.monotonic() + 8)
-    assert (register.check, required.check) == ("inBusinessLicenseRegister", "hasRequiredLicenses")
-    return register, required, post
-
-
-def run(partner, *responses):
-    """The inBusinessLicenseRegister result and the mocked post."""
-    register, _, post = run_both(partner, *responses)
+        [register] = GisaAdapter().run(partner, time.monotonic() + budget)
+    assert register.check == "inBusinessLicenseRegister"
     return register, post
-
-
-def required(partner, *responses):
-    """The hasRequiredLicenses result."""
-    return run_both(partner, *responses)[1]
 
 
 def sent(post, call=0):
@@ -167,6 +167,7 @@ def test_req_func_036_fn_lookup_lists_active_licenses_with_responsible_person():
                 "gisaNumber": "12345678",
                 "licenseCode": "1234",
                 "name": "Baumeister",
+                "status": "active",
                 "responsiblePerson": "Ing. Maria Muster",
                 "activeSince": "2019-05-02",
             }
@@ -189,8 +190,8 @@ def test_req_func_036_fn_is_normalized_before_the_search():
     assert sent(post)[1]["Firmenbuchnummer"] == "123456a"
 
 
-def test_req_func_036_ended_and_dormant_licenses_are_left_out():
-    """REQ-FUNC-036: only active licenses are listed; an ended or dormant one is not."""
+def test_req_func_036_ended_and_dormant_licenses_are_listed_with_their_status():
+    """REQ-FUNC-036: every license is listed with its status (active, ended, dormant), in GISA's order."""
     hits = [
         HIT,
         ("22222222", "123456a", "Muster Bau GmbH", "5678", "Zimmermeister"),
@@ -204,20 +205,29 @@ def test_req_func_036_ended_and_dormant_licenses_are_left_out():
         details(number="33333333", dormant=True),
     )
     assert result.result == TRUE
-    assert [lic["gisaNumber"] for lic in result.details["licenses"]] == ["12345678"]
+    licenses = result.details["licenses"]
+    assert [(lic["gisaNumber"], lic["status"]) for lic in licenses] == [
+        ("12345678", "active"),
+        ("22222222", "ended"),
+        ("33333333", "dormant"),
+    ]
+    assert licenses[1]["endedOn"] == "2024-06-30"
+    assert "endedOn" not in licenses[0] and "endedOn" not in licenses[2]
 
 
 def test_req_func_036_license_ending_later_is_still_active():
     """REQ-FUNC-036: a license with an end date after today is active until then."""
     result, _ = run(BY_FN, search(HIT), details(ended="2027-01-31T00:00:00"))
     assert result.result == TRUE
+    assert result.details["licenses"][0]["status"] == "active"
 
 
 def test_req_func_036_only_inactive_licenses_is_false():
-    """REQ-FUNC-036: in GISA, but no license is active → FALSE with an empty list."""
+    """REQ-FUNC-036: in GISA, but no license is active → FALSE, with the ended license listed."""
     result, _ = run(BY_FN, search(HIT), details(ended="2025-12-31T00:00:00"))
     assert result.result == FALSE
-    assert result.details == {"matchedBy": "companyRegisterNumber", "licenses": []}
+    assert result.details["matchedBy"] == "companyRegisterNumber"
+    assert [(lic["gisaNumber"], lic["status"]) for lic in result.details["licenses"]] == [("12345678", "ended")]
 
 
 def test_req_func_036_not_in_gisa_is_false_without_matched_by():
@@ -244,11 +254,11 @@ def test_req_func_036_fn_with_or_without_leading_zero_is_the_same(given):
     assert result.details["matchedBy"] == "companyRegisterNumber"
 
 
-def test_req_func_036_license_marked_dormant_with_1_is_left_out():
+def test_req_func_036_license_marked_dormant_with_1_is_dormant():
     """REQ-FUNC-036: IstRuhend is an xs:boolean, so "1" also means dormant."""
     result, _ = run(BY_FN, search(HIT), details(dormant="1"))
     assert result.result == FALSE
-    assert result.details["licenses"] == []
+    assert result.details["licenses"][0]["status"] == "dormant"
 
 
 def test_req_func_036_former_manager_is_not_responsible():
@@ -304,42 +314,10 @@ def test_req_func_036_name_search_without_match_is_never_false():
 
 
 def test_req_func_036_name_match_with_only_inactive_licenses_is_never_false():
-    """REQ-FUNC-036: a name match whose licenses all ended → UNKNOWN / NO_DETAILS_FOUND, never FALSE."""
+    """REQ-FUNC-036: a name match whose licenses all ended → UNKNOWN / AMBIGUOUS_MATCH listing them, never FALSE."""
     result, _ = run(BY_VIES_NAME, search(HIT), details(ended="2025-12-31T00:00:00"))
-    assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
-
-
-def test_req_int_013_many_name_matches_are_listed_without_details():
-    """REQ-INT-013, REQ-FUNC-036: more name matches than MAX_DETAILS are listed from the search alone."""
-    hits = [(str(10000000 + i), "", "Muster Bau GmbH", "1234", "Baumeister") for i in range(MAX_DETAILS + 1)]
-    result, post = run(BY_VIES_NAME, search(*hits))
     assert (result.result, result.reason) == (UNKNOWN, AMBIGUOUS_MATCH)
-    assert len(result.details["licenses"]) == MAX_DETAILS + 1
-    assert result.details["licenses"][0] == {
-        "gisaNumber": "10000000",
-        "licenseCode": "1234",
-        "name": "Baumeister",
-        "registeredName": "Muster Bau GmbH",
-    }
-    assert post.call_count == 1
-
-
-def test_req_int_013_fn_lookup_with_many_licenses_is_unknown_not_a_partial_true():
-    """REQ-INT-013, REQ-FUNC-036: more licenses than MAX_DETAILS for an FN → UNKNOWN, listed from the search alone."""
-    hits = [(str(10000000 + i), "123456a", "Muster Bau GmbH", "1234", "Baumeister") for i in range(MAX_DETAILS + 1)]
-    result, post = run(BY_FN, search(*hits))
-    assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
-    assert result.details["matchedBy"] == "companyRegisterNumber"
-    assert len(result.details["licenses"]) == MAX_DETAILS + 1
-    assert result.details["licenses"][0] == {"gisaNumber": "10000000", "licenseCode": "1234", "name": "Baumeister"}
-    assert post.call_count == 1
-
-
-def test_req_func_036_max_details_matches_the_firmenbuch_limit():
-    """REQ-INT-013: GISA reads at most as many details one after another as the Firmenbuch (MAX_EXTRACTS)."""
-    from checks.sources.firmenbuch import MAX_EXTRACTS
-
-    assert MAX_DETAILS == MAX_EXTRACTS
+    assert result.details["licenses"][0]["status"] == "ended"
 
 
 def test_req_func_036_no_fn_and_no_name_is_unknown_without_a_call():
@@ -353,7 +331,7 @@ def test_req_func_038_non_austrian_partner_is_not_applicable():
     """REQ-FUNC-038: GISA is Austrian, so a foreign partner without an FN gets NOT_APPLICABLE."""
     with mock.patch("checks.sources.http.requests.post") as post:
         results = run_checks(Partner(vat_number="DE123456789", company_name="Muster GmbH"), [GisaAdapter()])
-    assert [r.result for r in results] == [NOT_APPLICABLE, NOT_APPLICABLE]
+    assert [r.result for r in results] == [NOT_APPLICABLE]
     assert post.call_count == 0
 
 
@@ -429,92 +407,8 @@ def test_req_int_013_timeout_on_a_later_license_is_source_unavailable():
 
 
 def test_req_maint_003_adapter_fits_the_registry():
-    """REQ-MAINT-003: the GISA adapter passes the registry checks next to the others."""
-    assert validate([GisaAdapter()])[0].checks == ("inBusinessLicenseRegister", "hasRequiredLicenses")
-
-
-# --- hasRequiredLicenses (REQ-FUNC-037, SCRUM-82) ---
-
-TWO_LICENSES = [HIT, ("22222222", "123456a", "Muster Bau GmbH", "5678", "Zimmermeister")]
-
-
-def with_codes(partner, *codes):
-    return Partner(**{**partner.__dict__, "required_license_codes": codes})
-
-
-def test_req_func_037_all_requested_licenses_active_is_true():
-    """REQ-FUNC-037: every requested code is active → TRUE, `missingLicenseCodes` empty."""
-    result = required(with_codes(BY_FN, "1234", "5678"), search(*TWO_LICENSES), details(), details("22222222", "5678"))
-    assert result.result == TRUE
-    assert result.source == "GISA"
-    assert result.details == {"requiredLicenseCodes": ["1234", "5678"], "missingLicenseCodes": []}
-    assert result.data_timestamp is not None
-
-
-def test_req_func_037_one_missing_license_is_false_naming_it():
-    """REQ-FUNC-037: one requested code not active → FALSE naming it."""
-    result = required(with_codes(BY_FN, "1234", "9999"), search(HIT), details())
-    assert result.result == FALSE
-    assert result.details == {"requiredLicenseCodes": ["1234", "9999"], "missingLicenseCodes": ["9999"]}
-
-
-def test_req_func_037_codes_compare_ignoring_case_and_spaces_but_are_repeated_as_sent():
-    """REQ-FUNC-037: codes match ignoring case and surrounding spaces; both lists repeat them as sent."""
-    result = required(
-        with_codes(BY_FN, " ab12 ", "XY9"),
-        search(("12345678", "123456a", "Muster Bau GmbH", "AB12", "B")),
-        details(code="AB12"),
-    )
-    assert result.result == FALSE
-    assert result.details == {"requiredLicenseCodes": [" ab12 ", "XY9"], "missingLicenseCodes": ["XY9"]}
-
-
-def test_req_func_037_ended_or_dormant_license_counts_as_missing():
-    """REQ-FUNC-037: a requested license that ended or is dormant is not active, so it is missing."""
-    result = required(with_codes(BY_FN, "1234"), search(HIT), details(dormant=True))
-    assert result.result == FALSE
-    assert result.details["missingLicenseCodes"] == ["1234"]
-
-
-def test_req_func_037_not_in_gisa_is_false_with_all_codes_missing():
-    """REQ-FUNC-037: an FN GISA has no licenses for → FALSE, every requested code missing."""
-    result = required(with_codes(BY_FN, "1234", "5678"), search())
-    assert result.result == FALSE
-    assert result.details["missingLicenseCodes"] == ["1234", "5678"]
-
-
-def test_req_func_037_without_codes_is_not_applicable():
-    """REQ-FUNC-037: no requiredLicenseCodes → NOT_APPLICABLE, with no details."""
-    result = required(BY_FN, search(HIT), details())
-    assert result.result == NOT_APPLICABLE
-    assert result.details == {}
-
-
-def test_req_func_037_without_codes_is_not_applicable_even_when_gisa_is_down():
-    """REQ-FUNC-037: without requested codes the check doesn't depend on GISA, so it stays NOT_APPLICABLE."""
-    result = required(BY_FN, requests.Timeout(), requests.Timeout())
-    assert result.result == NOT_APPLICABLE
-
-
-def test_req_func_037_gisa_unavailable_is_unknown_too():
-    """REQ-FUNC-037, REQ-INT-013: GISA unavailable → hasRequiredLicenses is UNKNOWN / SOURCE_UNAVAILABLE too."""
-    register, result, _ = run_both(with_codes(BY_FN, "1234"), requests.Timeout(), requests.Timeout())
-    assert (register.result, register.reason) == (UNKNOWN, SOURCE_UNAVAILABLE)
-    assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "TIMEOUT"})
-
-
-def test_req_func_037_name_match_is_never_false():
-    """REQ-FUNC-037: a name match is UNKNOWN / AMBIGUOUS_MATCH, so a license it doesn't show isn't called missing."""
-    result = required(with_codes(BY_VIES_NAME, "9999"), search(HIT), details())
-    assert (result.result, result.reason) == (UNKNOWN, AMBIGUOUS_MATCH)
-    assert result.details == {}
-
-
-def test_req_func_037_more_licenses_than_can_be_read_is_unknown_not_false():
-    """REQ-FUNC-037, REQ-INT-013: above MAX_DETAILS the list may be incomplete or dormant → UNKNOWN, not FALSE."""
-    hits = [(str(10000000 + i), "123456a", "Muster Bau GmbH", "1234", "Baumeister") for i in range(MAX_DETAILS + 1)]
-    result = required(with_codes(BY_FN, "9999"), search(*hits))
-    assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
+    """REQ-MAINT-003, REQ-FUNC-037: the GISA adapter passes the registry checks, without hasRequiredLicenses."""
+    assert validate([GisaAdapter()])[0].checks == ("inBusinessLicenseRegister",)
 
 
 # --- Live answers recorded with poc/poc_gisa.py (SCRUM-84) ---
@@ -553,3 +447,133 @@ def test_req_func_036_searches_by_the_fn_the_firmenbuch_found():
     assert (result.result, result.details["matchedBy"]) == (TRUE, "companyRegisterNumber")
     assert sent(post)[1]["Firmenbuchnummer"] == "123456a"
     assert "Name" not in sent(post)[1]
+
+
+# --- Large builders: every license, read in parallel within the quota and the budget (SCRUM-100) ---
+
+MANY = Path(__file__).parent / "fixtures" / "gisa" / "many_licenses"
+BIG_BUILDER = Partner(vat_number="ATU12345678", company_register_number="12345a")
+
+
+class GisaFromFiles:
+    """Answers each GISA call from the files of one lookup by its GISA number (tests/fixtures/gisa/README.md), in
+    any order and from several threads; counts how many calls run at the same time."""
+
+    def __init__(self, folder, delay=0.0):
+        self.folder, self.delay = folder, delay
+        self.lock = threading.Lock()
+        self.running = self.most_at_once = self.details_calls = 0
+
+    def __call__(self, url, data, **kwargs):
+        operation, fields = sent(mock.Mock(call_args_list=[mock.Mock(kwargs={"data": data})]))
+        if operation == "SearchPersonJur":
+            name = "search.xml"
+        else:
+            name = f"details_{fields['GISAZahl']}.xml"
+            with self.lock:
+                self.details_calls += 1
+                self.running += 1
+                self.most_at_once = max(self.most_at_once, self.running)
+            time.sleep(self.delay)
+            with self.lock:
+                self.running -= 1
+        return mock.Mock(status_code=200, content=(self.folder / name).read_bytes())
+
+
+def run_from_files(partner, gisa_files, budget):
+    with mock.patch("checks.sources.http.requests.post", side_effect=gisa_files):
+        started = time.monotonic()
+        [result] = GisaAdapter().run(partner, started + budget)
+    return result, time.monotonic() - started
+
+
+def test_req_func_036_large_builder_lists_every_license(monkeypatch):
+    """REQ-FUNC-036: a company with 55 licenses → TRUE plus all 55 with status, in GISA's order (SCRUM-100)."""
+    monkeypatch.setattr(gisa, "PARALLEL_DETAILS", 5)
+    gisa_files = GisaFromFiles(MANY, delay=0.02)
+    result, _ = run_from_files(BIG_BUILDER, gisa_files, budget=100)
+    assert result.result == TRUE
+    licenses = result.details["licenses"]
+    assert [lic["gisaNumber"] for lic in licenses] == [str(20000000 + i) for i in range(55)]
+    statuses = [lic["status"] for lic in licenses]
+    assert (statuses.count("active"), statuses.count("ended"), statuses.count("dormant")) == (50, 3, 2)
+    assert all(lic["responsiblePerson"].startswith("Ing. Maria Muster") for lic in licenses)
+    assert gisa_files.details_calls == 55
+
+
+def test_req_func_036_licenses_are_read_five_at_a_time(monkeypatch):
+    """REQ-FUNC-036: licenses are read in parallel, at most PARALLEL_DETAILS (5) at the same time."""
+    monkeypatch.setattr(gisa, "PARALLEL_DETAILS", 5)
+    gisa_files = GisaFromFiles(MANY, delay=0.05)
+    result, took = run_from_files(BIG_BUILDER, gisa_files, budget=100)
+    assert result.result == TRUE
+    assert gisa_files.most_at_once == 5
+    # 55 calls of 0.05 s one by one would take 2.75 s; 5 at a time about 0.55 s.
+    assert took < 2
+
+
+def test_req_int_013_licenses_that_dont_fit_the_budget_are_unknown_not_partial(monkeypatch):
+    """REQ-INT-013, REQ-FUNC-036: a synchronous check whose licenses can't all be read within the budget →
+    UNKNOWN / NO_DETAILS_FOUND listed from the search answer, never a TRUE from a partial list, and in time."""
+    monkeypatch.setattr(gisa, "PARALLEL_DETAILS", 5)
+    result, took = run_from_files(BIG_BUILDER, GisaFromFiles(MANY, delay=0.2), budget=1)
+    assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
+    assert result.details["matchedBy"] == "companyRegisterNumber"
+    assert len(result.details["licenses"]) == 55
+    first = {"gisaNumber": "20000000", "licenseCode": "500", "name": "Baumeister (Standort 1)"}
+    assert result.details["licenses"][0] == first
+    assert took < 1
+
+
+def test_req_int_013_name_matches_that_dont_fit_the_budget_are_listed_from_the_search():
+    """REQ-INT-013, REQ-FUNC-036: by name, licenses that can't all be read in time are listed from the search
+    answer with their holder, still UNKNOWN / AMBIGUOUS_MATCH."""
+    hits = [(str(10000000 + i), "", "Muster Bau GmbH", "1234", "Baumeister") for i in range(3)]
+
+    def post(url, data, **kwargs):
+        if b"SearchPersonJur" in data:
+            return search(*hits)
+        time.sleep(1)
+        return details()
+
+    with mock.patch("checks.sources.http.requests.post", side_effect=post):
+        [result] = GisaAdapter().run(BY_VIES_NAME, time.monotonic() + 0.6)
+    assert (result.result, result.reason) == (UNKNOWN, AMBIGUOUS_MATCH)
+    assert result.details["licenses"][0] == {
+        "gisaNumber": "10000000",
+        "licenseCode": "1234",
+        "name": "Baumeister",
+        "registeredName": "Muster Bau GmbH",
+    }
+
+
+def test_req_int_013_quota_of_details_calls_is_kept(monkeypatch):
+    """REQ-INT-013: no more GetGewerbeV2 calls than GISA's quota allows; licenses beyond it within the budget →
+    UNKNOWN, not a partial TRUE (SCRUM-100)."""
+    monkeypatch.setattr(gisa, "PARALLEL_DETAILS", 5)
+    monkeypatch.setattr(gisa, "DETAILS_QUOTA", CallQuota(10))
+    gisa_files = GisaFromFiles(MANY)
+    result, _ = run_from_files(BIG_BUILDER, gisa_files, budget=1)
+    assert (result.result, result.reason) == (UNKNOWN, NO_DETAILS_FOUND)
+    assert gisa_files.details_calls == 10
+
+
+def test_req_int_013_call_quota_waits_for_a_free_call(monkeypatch):
+    """REQ-INT-013: the quota allows `per_minute` calls in any 60 s; the next one waits until the oldest is a
+    minute old, or gives up when that is after the deadline."""
+    clock = [1000.0]
+    monkeypatch.setattr(gisa.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(gisa.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    quota = CallQuota(2)
+    assert quota.take(deadline=1100) and quota.take(deadline=1100)
+    assert not quota.take(deadline=1030)  # the next free call is at 1060
+    assert quota.take(deadline=1100)
+    assert clock[0] == 1060
+
+
+def test_req_int_013_each_call_has_its_own_limit_without_a_budget():
+    """REQ-INT-013: without a budget (web form), one GISA call still gets at most CALL_BUDGET, retry included."""
+    with mock.patch("checks.sources.http.requests.post", side_effect=[requests.Timeout(), requests.Timeout()]) as post:
+        [result] = GisaAdapter().run(BY_FN, time.monotonic() + 100)
+    assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "TIMEOUT"})
+    assert post.call_args_list[0].kwargs["timeout"] <= gisa.CALL_BUDGET

@@ -7,7 +7,7 @@ field of REQ-FUNC-050 (SRS OD-02) is kept:
 - request ID, organization, requesting user, channel, token name: CheckRequest.id, .organization,
   .requested_by / .requested_by_name, .channel, .token_name
 - input: CheckRequest.vat_number, .company_name, .company_register_number, .address,
-  .required_license_codes, .reference
+  .required_license_codes (only requests stored before SCRUM-100), .reference
 - received/completed timestamps: CheckRequest.received_at, .completed_at (UTC)
 - all results with details: one CheckRequestResult per check (result, reason, source, details)
 - sync timestamps of the lists used: CheckRequestResult.data_timestamp, which for a list source (BMF, HFU)
@@ -80,6 +80,7 @@ class CheckRequest(ImmutableModel):
     company_name = models.CharField(max_length=200, blank=True)
     company_register_number = models.CharField(max_length=20, blank=True)
     address = models.TextField(blank=True)
+    # No longer an input (SCRUM-100): new requests store [], requests stored before keep their codes as evidence.
     required_license_codes = models.JSONField(default=list, blank=True)
     reference = models.CharField(max_length=200, blank=True)
 

@@ -61,10 +61,8 @@ def parse_check_input(data):
     address = text("address")
     reference = text("reference", max_length=MAX_NAME_LENGTH)
 
-    codes = data.get("requiredLicenseCodes") or []
-    if not isinstance(codes, list) or not all(isinstance(c, str) and c.strip() for c in codes):
-        errors["requiredLicenseCodes"] = [_("Enter a list of license codes.")]
-        codes = []
+    # requiredLicenseCodes is no longer read (customer decision 03.12.2026, SCRUM-100); like any other unknown
+    # field it is ignored, so clients that still send it keep working.
 
     if errors:
         raise ValidationError(errors)
@@ -73,6 +71,5 @@ def parse_check_input(data):
         company_name=company_name,
         company_register_number=register_number,
         address=address,
-        required_license_codes=tuple(c.strip() for c in codes),
     )
     return partner, reference

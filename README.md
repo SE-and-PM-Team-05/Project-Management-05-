@@ -151,6 +151,7 @@ Then put `KEYCLOAK_CLIENT_SECRET=local-dev-secret` in your `.env`. Locally there
 | `KEYCLOAK_CLIENT_SECRET` | when debug is off | – | Secret of the `bizpartnercheck` client; the same value Keycloak got as `KEYCLOAK_CLIENT_SECRET` when it imported the realm. |
 | `FIRMENBUCH_API_KEY` | for the Firmenbuch check | – | JustizOnline API key for the Firmenbuch web service (operator credential, C8). Without it `inCompanyRegister` is UNKNOWN / SOURCE_UNAVAILABLE. Never commit it. |
 | `GISA_API_KEY` | for the GISA check | – | API key for GISA's public interface V2 (operator credential, C8; issued on gisa.gv.at with ID Austria, expires after one year). Without it `inBusinessLicenseRegister` is UNKNOWN / SOURCE_UNAVAILABLE. Never commit it. |
+| `GISA_DETAILS_PER_MINUTE` | no | `100` | `GetGewerbeV2` calls per minute one app process may make. GISA allows 200 per minute per key and the count is kept per process, so set it to 200 divided by `WEB_CONCURRENCY` (2 processes by default). |
 
 ### Test names and SRS requirement IDs
 
@@ -244,7 +245,7 @@ A push to `main` deploys only after CI is green: the `deploy` job in `.github/wo
    | `KEYCLOAK_CLIENT_SECRET` | The same random string as in the Keycloak service (step 7). Without it the app refuses to start. |
    | `ALERT_EMAILS` | The team's addresses for alerts, comma-separated (REQ-OBS-003) |
 
-   The Start Command stays as it is: gunicorn reads `gunicorn.conf.py` (2 processes × 8 threads, JSON logs) on its own.
+   The Start Command stays as it is: gunicorn reads `gunicorn.conf.py` (2 processes × 8 threads, JSON logs, 120 s timeout) on its own. The timeout is 120 s because a check from the web form has no time limit for GISA (SCRUM-100): a large builder has about 55 licenses, read 5 at a time in about 10 s, and a hanging GISA is stopped after 100 s (`UNBUDGETED_LIMIT` in `checks/runner.py`). Render itself lets an HTTP response take up to 100 minutes, so it does not cut these requests short (checked 16.12.2026).
 
    Render reads the Python version from `.python-version`; if the build log shows a different version, also set `PYTHON_VERSION` to the full 3.14 version.
 4. **Deploy hook:** Render → the service → Settings → Deploy Hook → copy the URL. In GitHub: repository Settings → Secrets and variables → Actions → New repository secret named `RENDER_DEPLOY_HOOK_URL` with that URL. Without it the `deploy` job only prints a warning.
@@ -334,7 +335,9 @@ The count is kept on the user's database row and changed by one atomic `UPDATE` 
 
 ### `POST /api/v1/checks` – check a business partner
 
-Runs every registered check: `vatValid` and `nameMatchesVat` (VIES), `listedAsFakeCompany` (BMF), `onHfuList` (HFU), `inCompanyRegister` (Firmenbuch), and `inBusinessLicenseRegister` and `hasRequiredLicenses` (GISA) (REQ-FUNC-030…039). VIES runs first and HFU alongside it; the Firmenbuch then searches by the FN, else by the name VIES returned; BMF and GISA run last and also get the FN the Firmenbuch found, so GISA searches by it when no FN was given (SCRUM-96). So a VAT number alone is enough for the Firmenbuch and GISA checks, as long as VIES returns a name. Every accepted request is **stored** as evidence, atomically with all its results (REQ-REL-004); `requestId` is its ID. Stored requests cannot be changed, only deleted as a whole (REQ-FUNC-051): `save()`, `QuerySet.update()` and `bulk_update()` refuse, and there is no admin page or API route that edits them. Partners are never re-checked automatically, not after a sync and not over time; a re-check is a new request (REQ-FUNC-040, REQ-FUNC-041). Invalid or rejected calls store nothing.
+Runs every registered check: `vatValid` and `nameMatchesVat` (VIES), `listedAsFakeCompany` (BMF), `onHfuList` (HFU), `inCompanyRegister` (Firmenbuch), and `inBusinessLicenseRegister` (GISA) (REQ-FUNC-030…039). VIES runs first and HFU alongside it; the Firmenbuch then searches by the FN, else by the name VIES returned; BMF and GISA run last and also get the FN the Firmenbuch found, so GISA searches by it when no FN was given (SCRUM-96). So a VAT number alone is enough for the Firmenbuch and GISA checks, as long as VIES returns a name. Every accepted request is **stored** as evidence, atomically with all its results (REQ-REL-004); `requestId` is its ID. Stored requests cannot be changed, only deleted as a whole (REQ-FUNC-051): `save()`, `QuerySet.update()` and `bulk_update()` refuse, and there is no admin page or API route that edits them. Partners are never re-checked automatically, not after a sync and not over time; a re-check is a new request (REQ-FUNC-040, REQ-FUNC-041). Invalid or rejected calls store nothing.
+
+`inBusinessLicenseRegister` lists every license of the partner with its code, trade, status (`active`, `ended`, `dormant`) and responsible person; you judge whether they fit the work (customer decision 03.12.2026, SCRUM-100). There is no automatic check of required license codes any more: `hasRequiredLicenses` and the `requiredLicenseCodes` input were removed (a `requiredLicenseCodes` field that is still sent is ignored; see [docs/api-changelog.md](docs/api-changelog.md)). An API call keeps GISA's 8 s budget: if a large builder's licenses can't all be read in that time, the result is `UNKNOWN` / `NO_DETAILS_FOUND` with the licenses listed from GISA's search alone, never a result from a partial list. The web form has no such limit.
 
 **Authentication:** an API token or web session (see [Authentication](#authentication)) of a user with the Request User role. With a token, `requestedBy.tokenName` in the answer and in the stored request is the token's name (never its value); with a web session it is `null`.
 
@@ -346,7 +349,6 @@ Request body:
 | `companyName` | no | `"Muster Bau GmbH"` | If given, compared with the name registered in VIES. If left out (or blank), `nameMatchesVat` is `NOT_APPLICABLE` but still reports the registered name in `details.registeredName`, and the fake-company check matches by VAT number and FN only (**SCRUM-93**). |
 | `companyRegisterNumber` | no | `"123456a"` | Austrian FN: up to 6 digits and a check letter. Leading zeros don't count (`088983h` is the same FN as `88983h`, SCRUM-99). The last letter is a check letter calculated from the digits: if it doesn't fit, the Firmenbuch rejects the FN as invalid, and `inCompanyRegister` is FALSE ("not registered"), as for an FN that doesn't exist. |
 | `address`, `reference` | no | `"PO-4711"` | Free text; `reference` is your own reference and is echoed back. |
-| `requiredLicenseCodes` | no | `["…"]` | List of strings; used once the GISA check exists. |
 
 Response (shortened):
 
@@ -375,7 +377,7 @@ With `Accept: text/html` the same call returns a printable HTML page with every 
 
 `allChecksPassed` is a convenience summary, not a decision (REQ-FUNC-047). It is `true` only if every applicable check has its expected value: `TRUE`, except `listedAsFakeCompany`, where `FALSE` is expected. `NOT_APPLICABLE` checks and the informational `onHfuList` are ignored, and any `UNKNOWN` makes it `false`. The rule is `all_checks_passed` in `checks/results.py`. The value is stored with the request when it is created (`CheckRequest.all_checks_passed`, SCRUM-90), so a later change of the rule never changes what an old request shows (REQ-FUNC-051); requests stored before that have no stored value and show `–`. A list-based result from an out-of-date list (`stale: true`) still counts: it is the answer from the last good copy, and the `stale` flag next to it shows how old the list is (REQ-FUNC-073).
 
-In the browser, Request Users start a check from **New check** in the menu (`/checks/new`, UC-05). The form has the same fields as the API body (license codes comma-separated), goes through the same validation and check service (`run_and_store` in `checks/views.py`, REQ-FUNC-042) and then redirects to the stored request's detail page, so reloading it never runs the check again. It is stored with `channel` `web`.
+In the browser, Request Users start a check from **New check** in the menu (`/checks/new`, UC-05). The form has the same fields as the API body, goes through the same validation and check service (`run_and_store` in `checks/views.py`, REQ-FUNC-042) and then redirects to the stored request's detail page, so reloading it never runs the check again. It is stored with `channel` `web`. A check from the form has no time limit for GISA, so every license of a large builder is read (REQ-INT-013, SCRUM-100); after submit the form shows a "checking" message and disables the button until the result page loads (`static/js/check-form.js`).
 
 Each `result` is `TRUE`, `FALSE`, `UNKNOWN` (with `reason`: `SOURCE_UNAVAILABLE` or `NO_DETAILS_FOUND`) or `NOT_APPLICABLE`. `UNKNOWN` is never a pass or a fail. If VIES is down, the call still returns **200** with both checks `UNKNOWN / SOURCE_UNAVAILABLE`; VIES gets at most 8 s including one retry.
 
@@ -490,7 +492,7 @@ Each source (VIES, BMF, HFU, Firmenbuch and GISA) is one adapter behind a common
    - `checks`: the check names it answers, e.g. `("onBmfList",)`; each check belongs to one adapter only.
    - `applies_to(partner)` (optional): return `False` when the source doesn't apply, e.g. non-Austrian partners; its checks are then `NOT_APPLICABLE` (REQ-FUNC-038).
    - `depends_on` and `pass_on(results)` (optional): the sources whose results this one needs, e.g. `("VIES",)`, and the Partner fields its own results give the sources after it (`checks.results.PASSED_ON`, e.g. `vies_name`). It starts once those sources have answered, failed or run out of time (SCRUM-96).
-   - `run(partner, deadline)`: return one result per check, built with `self.result(...)` or `self.unknown(...)`. Give up by `deadline` (8 s incl. one retry, REQ-INT-013) and `return self.unavailable("TIMEOUT")` or another short error code instead of raising. For a web service, call it with `post_within_budget(url, deadline, ...)` from `checks/sources/http.py`: it retries a timeout, network error or HTTP 5xx once within the budget, giving the first attempt only half of the time left so the retry still fits (REQ-REL-003) and raises `SourceUnavailable(code)` otherwise.
+   - `run(partner, deadline)`: return one result per check, built with `self.result(...)` or `self.unknown(...)`. Give up by `deadline` (8 s incl. one retry, REQ-INT-013; for a source the runner gets in `without_budget`, such as GISA for the web form, only the `UNBUDGETED_LIMIT` guard) and `return self.unavailable("TIMEOUT")` or another short error code instead of raising. For a web service, call it with `post_within_budget(url, deadline, ...)` from `checks/sources/http.py`: it retries a timeout, network error or HTTP 5xx once within the budget, giving the first attempt only half of the time left so the retry still fits (REQ-REL-003) and raises `SourceUnavailable(code)` otherwise.
 2. Add one instance to `ADAPTERS` in `checks/sources/__init__.py`. The list order is the order of the checks in the response.
 3. Add `tests/test_checks_<source>.py` with the source mocked, and `docs/sources/<source>.md` (REQ-INT-016).
 
@@ -503,151 +505,6 @@ from checks.sources.vies import ViesAdapter
 
 ViesAdapter().run(Partner("ATU12345678", "Muster Bau GmbH"), time.monotonic() + 8)
 ```
-
-## Data model
-
-The database as an ER diagram (SCRUM-74), generated from the models in `accounts`, `checks`, `audit` and `monitoring`; GitHub draws it. Each table lists its columns with primary keys (PK), foreign keys (FK) and unique columns (UK); a line `A ||--o{ B` means one A has any number of B (`|o` when B's foreign key may be empty). `CheckRequest`, `CheckRequestResult` and `AuditEntry` are immutable evidence: they can't be changed, only deleted as a whole (REQ-FUNC-051, REQ-SEC-007). When a pull request adds or changes a table, run `python manage.py er_diagram --write`, which updates this diagram and the one in the SRS (Appendix H); `tests/test_er_diagram.py` fails in CI until then.
-
-<!-- er-diagram:start (generated by `python manage.py er_diagram --write`; do not edit by hand) -->
-```mermaid
-erDiagram
-    Organization {
-        bigint id PK
-        varchar name
-        text address
-        varchar vat_number
-        bool is_verified
-        timestamp vat_verified_at
-        timestamp terms_accepted_at
-        timestamp created_at
-        bool is_active
-    }
-    User {
-        bigint id PK
-        varchar password
-        timestamp last_login
-        bool is_superuser
-        varchar first_name
-        varchar last_name
-        bool is_staff
-        bool is_active
-        timestamp date_joined
-        varchar email UK
-        bigint organization_id FK "nullable"
-        bool is_org_admin
-        bool is_request_user
-        bool is_review_user
-        bool must_change_password
-        timestamp check_window_started_at
-        int check_window_count
-    }
-    LoginFailure {
-        bigint id PK
-        varchar email UK
-        smallint count
-        timestamp last_failed_at
-    }
-    Invitation {
-        bigint id PK
-        bigint organization_id FK
-        varchar email
-        varchar token_hash UK
-        bool is_org_admin
-        bool is_request_user
-        bool is_review_user
-        timestamp created_at
-        timestamp expires_at
-        timestamp accepted_at
-        timestamp revoked_at
-    }
-    ApiToken {
-        bigint id PK
-        bigint user_id FK
-        varchar name
-        varchar prefix
-        varchar token_hash UK
-        bigint created_by_id FK "nullable"
-        timestamp created_at
-        timestamp last_used_at
-        timestamp expires_at
-        timestamp revoked_at
-    }
-    CheckRequest {
-        uuid id PK "immutable evidence"
-        bigint organization_id FK
-        bigint requested_by_id FK "nullable"
-        varchar requested_by_name
-        varchar channel
-        varchar token_name
-        varchar vat_number
-        varchar company_name
-        varchar company_register_number
-        text address
-        json required_license_codes
-        varchar reference
-        timestamp received_at
-        timestamp completed_at
-        bool all_checks_passed
-    }
-    CheckRequestResult {
-        bigint id PK "immutable evidence"
-        uuid request_id FK
-        smallint position
-        varchar check_name
-        varchar result
-        varchar reason
-        varchar source
-        timestamp data_timestamp
-        bool stale
-        json details
-    }
-    FakeCompany {
-        bigint id PK
-        varchar name
-        varchar company_register_number
-        varchar vat_number
-        text address
-        date date_listed
-    }
-    SyncLog {
-        bigint id PK
-        varchar source
-        timestamp start_time
-        timestamp end_time
-        varchar outcome
-        int number_of_entries
-        date feed_timestamp
-        text error_message
-    }
-    AuditEntry {
-        bigint id PK "immutable evidence"
-        timestamp created_at
-        bigint organization_id FK "nullable"
-        varchar actor_email
-        varchar action
-        varchar target
-        json details
-    }
-    Alert {
-        bigint id PK
-        varchar kind
-        timestamp window_start
-        timestamp sent_at
-        varchar subject
-        text body
-    }
-    Organization |o--o{ User : organization
-    Organization ||--o{ Invitation : organization
-    User ||--o{ ApiToken : user
-    User |o--o{ ApiToken : created_by
-    Organization ||--o{ CheckRequest : organization
-    User |o--o{ CheckRequest : requested_by
-    CheckRequest ||--o{ CheckRequestResult : request
-    Organization |o--o{ AuditEntry : organization
-```
-
-Django's built-in tables (not drawn): `accounts_user_groups`, `accounts_user_user_permissions`, `auth_group`, `auth_group_permissions`, `auth_permission`, `django_admin_log`, `django_cache`, `django_content_type`, `django_migrations`, `django_session`.
-<!-- er-diagram:end -->
 
 ## Tech stack
 
@@ -697,7 +554,6 @@ A work item is done when:
 - [ ] Every database query is scoped to the user's organization, with a test that a user of organization A gets 404 on organization B's data (REQ-FUNC-013)
 - [ ] No secrets, API keys or personal data are committed
 - [ ] Documentation (this README, AGENTS.md, API reference) is updated if behaviour or setup changed
-- [ ] If a table was added or changed, the ER diagram is regenerated (`python manage.py er_diagram --write`, see [Data model](#data-model))
 - [ ] The Jira work item links to the merged pull request (via its key) and is moved to Done
 
 ### Secrets

@@ -11,7 +11,8 @@ Change this page in a pull request before changing the keys in code, so all thre
 
 - Keys are camelCase English; values are copied from the register as they are (no translation).
 - Empty strings and missing values are left out, as in `entry_details` in `checks/sources/bmf.py`. The one
-  exception is the lists named on this page (`licenses`, `requiredLicenseCodes`, `missingLicenseCodes`): they
+  exception is the `licenses` list (and `requiredLicenseCodes`, `missingLicenseCodes` in requests stored before
+  SCRUM-100): they
   are always included when the table says so, even when empty, because an empty list is itself the answer.
 - Dates are ISO 8601 (`2026-11-19`).
 - The FN is called `companyRegisterNumber`, as in the check input and the BMF check, written like the input
@@ -58,56 +59,48 @@ Change this page in a pull request before changing the keys in code, so all thre
 | `licenses` | list of licenses (below) | always for TRUE and FALSE | |
 | `matchedBy` | `"companyRegisterNumber"` or `"name"` | partner found in GISA | `"companyRegisterNumber"` |
 
-Each license (only active licenses are listed):
+Each license (every license is listed, active or not; SCRUM-100):
 
 | Key | Type | Example |
 |---|---|---|
 | `gisaNumber` | string | `"10323908"` |
-| `licenseCode` | string, GISA's trade key (`GewerbeSchluessel`), the code a caller passes in `requiredLicenseCodes` | `"503"` |
+| `licenseCode` | string, GISA's trade key (`GewerbeSchluessel`) | `"503"` |
 | `name` | string, the license wording from GISA | `"Brunnenmeister gemäß § 100 GewO 1994 idgF"` |
+| `status` | `"active"`, `"ended"` or `"dormant"` | `"active"` |
 | `responsiblePerson` | string | `"Maria Muster"` |
 | `activeSince` | date | `"1991-05-14"` |
+| `endedOn` | date; only when `status` is `"ended"` | `"2024-06-30"` |
 | `companyRegisterNumber` | string, the holder's FN; only when `matchedBy` is `"name"` | `"123456a"` |
 | `registeredName` | string, the holder's name in GISA; only when `matchedBy` is `"name"` | `"Muster Bau GmbH"` |
 
-Only active licenses are listed, with one exception: with more than 5 licenses, the result is UNKNOWN and they
-are listed from GISA's search answer alone, without `responsiblePerson` and `activeSince`, and dormant ones
-can't be left out (`docs/sources/gisa.md`).
+One exception: when a synchronous API check can't read every license within its 8 s budget, the result is
+UNKNOWN and the licenses are listed from GISA's search answer alone, without `status`, `responsiblePerson`,
+`activeSince` and `endedOn` (`docs/sources/gisa.md`). The web form has no budget for GISA.
 
 - GISA cannot be searched by VAT number, only by FN, name or GISA number (GISA interface V2,
   `SearchPersonJur`). With an FN it is searched by FN (`matchedBy: "companyRegisterNumber"`); without one, by
   the name VIES returns, else by the given company name (`matchedBy: "name"`), as for the Firmenbuch.
-- TRUE: at least one active license (not ended, not dormant). FALSE, only when searched by FN: `licenses` is
-  `[]`; if GISA finds nothing at all, `matchedBy` is left out. GISA finds licenses, but none under this FN as
-  written: UNKNOWN / NO_DETAILS_FOUND, no `details`. More than 5 licenses: UNKNOWN / NO_DETAILS_FOUND with
-  `matchedBy` and `licenses` (see the exception above).
+- TRUE: at least one license has `status` `"active"`. FALSE, only when searched by FN: none is active (the
+  ended and dormant ones are listed); if GISA finds nothing at all, `licenses` is `[]` and `matchedBy` is left
+  out. GISA finds licenses, but none under this FN as written: UNKNOWN / NO_DETAILS_FOUND, no `details`. Not
+  all read within the budget: UNKNOWN / NO_DETAILS_FOUND with `matchedBy` and `licenses` (see the exception
+  above).
 - `responsiblePerson` is the current commercial manager (gewerberechtlicher Geschäftsführer), else the holder
   if it is a natural person; left out if there is neither.
 - A match by name only is never definite (SRS UC-04, 5c): the result is UNKNOWN / AMBIGUOUS_MATCH with
-  `matchedBy: "name"` and the licenses found, so a person can judge. No match, or only inactive licenses:
-  UNKNOWN / NO_DETAILS_FOUND, no `details`.
-- GISA unavailable: UNKNOWN / SOURCE_UNAVAILABLE, `details` only `error` (see the rules above); `hasRequiredLicenses` is
-  then UNKNOWN too.
+  `matchedBy: "name"` and the licenses found, active or not, so a person can judge. No match: UNKNOWN /
+  NO_DETAILS_FOUND, no `details`.
+- GISA unavailable: UNKNOWN / SOURCE_UNAVAILABLE, `details` only `error` (see the rules above).
 
-## `hasRequiredLicenses` (GISA, REQ-FUNC-037)
+## `hasRequiredLicenses` (GISA, REQ-FUNC-037) – removed
 
-| Key | Type | When | Example |
-|---|---|---|---|
-| `requiredLicenseCodes` | list of strings, as the caller sent them | TRUE and FALSE | `["503", "4901"]` |
-| `missingLicenseCodes` | list of strings | TRUE (`[]`) and FALSE | `["4901"]` |
-
-- TRUE: `missingLicenseCodes` is `[]`. FALSE: it names the missing codes. Without `requiredLicenseCodes` in
-  the request the check is NOT_APPLICABLE.
-- UNKNOWN when `inBusinessLicenseRegister` is UNKNOWN, with the same reason and no other `details` (a license GISA
-  didn't show can't be called missing). Without `requiredLicenseCodes` it stays NOT_APPLICABLE, even then.
-- Codes are compared ignoring case and surrounding spaces; `requiredLicenseCodes` and `missingLicenseCodes`
-  repeat the codes exactly as the caller sent them. Which codes count as "necessary" stays the caller's choice
-  (SRS OD-03).
+Dropped by the customer decision of 03.12.2026 (SCRUM-100); new requests don't have it. Requests stored before
+keep it as evidence, with `requiredLicenseCodes` (the codes as the caller sent them) and `missingLicenseCodes`
+(the requested codes no active license had; `[]` for TRUE).
 
 ## Example
 
-The `checks` entries for an active Austrian company checked with one required license it doesn't hold. Luka can
-use this as test data for the result page before the adapters exist.
+The `checks` entries for an active Austrian company with one active and one ended license.
 
 ```json
 [
@@ -126,14 +119,11 @@ use this as test data for the result page before the adapters exist.
       "matchedBy": "companyRegisterNumber",
       "licenses": [
         { "gisaNumber": "10323908", "licenseCode": "503", "name": "Brunnenmeister gemäß § 100 GewO 1994 idgF",
-          "responsiblePerson": "Maria Muster", "activeSince": "1991-05-14" }
+          "status": "active", "responsiblePerson": "Maria Muster", "activeSince": "1991-05-14" },
+        { "gisaNumber": "12345678", "licenseCode": "4901", "name": "Erdbau", "status": "ended",
+          "activeSince": "2005-02-01", "endedOn": "2024-06-30" }
       ]
     }
-  },
-  {
-    "check": "hasRequiredLicenses", "result": "FALSE", "source": "GISA",
-    "dataTimestamp": "2026-11-19T09:42:13Z",
-    "details": { "requiredLicenseCodes": ["503", "4901"], "missingLicenseCodes": ["4901"] }
   }
 ]
 ```
@@ -144,7 +134,7 @@ use this as test data for the result page before the adapters exist.
   comes from is listed in `docs/sources/firmenbuch.md`.
 - The GISA keys are confirmed with live answers (SCRUM-84, 02.12.2026); the register field each key comes from
   is listed in `docs/sources/gisa.md`. The GISA number, license code, wording and date in the example are real
-  (a PORR Bau GmbH license); `responsiblePerson` stays made up, so no real person's name is kept here.
+  of the first license (a PORR Bau GmbH license); `responsiblePerson` and the ended second license are made up.
 - Decided (team, SCRUM-44, SRS v2.15): when no FN is given, GISA runs after the Firmenbuch and searches by the FN
   the Firmenbuch found, as the BMF check does; `matchedBy` is then `"companyRegisterNumber"`. Built in the
   runner change SCRUM-96; the example above shows such a result.
