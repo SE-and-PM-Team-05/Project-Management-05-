@@ -145,3 +145,140 @@ def test_req_int_013_no_retry_when_the_budget_ran_out_during_the_first_attempt()
         with pytest.raises(SourceUnavailable):
             post_within_budget(URL, time.monotonic() + 0.1)
     assert post.call_count == 1
+
+
+# --- One source passes its result on to the next (SCRUM-96, REQ-FUNC-039) ---
+
+
+class ChainAdapter(SourceAdapter):
+    """Answers TRUE after `seconds`, records the partner it got, and passes `gives` on."""
+
+    def __init__(self, source, depends_on=(), gives=None, seconds=0.0, fail=False):
+        self.source = source
+        self.checks = (f"{source.lower()}Check",)
+        self.depends_on = depends_on
+        self.gives = gives or {}
+        self.seconds = seconds
+        self.fail = fail
+        self.got = None
+        self.started = None
+
+    def pass_on(self, results):
+        return self.gives
+
+    def run(self, partner, deadline):
+        self.got, self.started = partner, time.monotonic()
+        time.sleep(self.seconds)
+        if self.fail:
+            raise ConnectionError("source is down")
+        return [self.result(self.checks[0], TRUE, utc_now())]
+
+
+def chain(vies_fails=False, vies_seconds=0.0):
+    vies = ChainAdapter(
+        "VIES", gives={"vies_name": "STRABAG SE", "vies_address": "9500 Villach"}, seconds=vies_seconds, fail=vies_fails
+    )
+    firmenbuch = ChainAdapter("Firmenbuch", depends_on=("VIES",), gives={"firmenbuch_fn": "88983h"})
+    bmf = ChainAdapter("BMF", depends_on=("VIES", "Firmenbuch"))
+    gisa = ChainAdapter("GISA", depends_on=("VIES", "Firmenbuch"))
+    return vies, firmenbuch, bmf, gisa
+
+
+def test_req_func_039_vies_name_and_firmenbuch_fn_reach_the_later_checks():
+    """REQ-FUNC-039: the VIES name reaches the Firmenbuch, BMF and GISA; the Firmenbuch FN reaches BMF and GISA."""
+    vies, firmenbuch, bmf, gisa = chain()
+    results = runner.run_checks(PARTNER, adapters=[vies, bmf, firmenbuch, gisa])
+    assert [r.result for r in results] == [TRUE] * 4
+    assert (firmenbuch.got.vies_name, firmenbuch.got.vies_address, firmenbuch.got.firmenbuch_fn) == (
+        "STRABAG SE",
+        "9500 Villach",
+        "",
+    )
+    for later in (bmf, gisa):
+        assert (later.got.vies_name, later.got.firmenbuch_fn) == ("STRABAG SE", "88983h")
+        # The caller's input stays as it was.
+        assert (later.got.vat_number, later.got.company_name) == (PARTNER.vat_number, PARTNER.company_name)
+    assert vies.got == PARTNER
+
+
+def test_req_func_039_vies_down_the_later_checks_run_with_the_input_only():
+    """REQ-FUNC-039, REQ-REL-001: VIES fails → the Firmenbuch, BMF and GISA still run, with the given data only."""
+    vies, firmenbuch, bmf, gisa = chain(vies_fails=True)
+    results = runner.run_checks(PARTNER, adapters=[vies, firmenbuch, bmf, gisa])
+    assert [(r.source, r.result) for r in results] == [
+        ("VIES", "UNKNOWN"),
+        ("Firmenbuch", TRUE),
+        ("BMF", TRUE),
+        ("GISA", TRUE),
+    ]
+    assert firmenbuch.got.vies_name == ""
+    assert (gisa.got.vies_name, gisa.got.firmenbuch_fn) == ("", "88983h")
+
+
+def test_req_int_013_a_source_that_overruns_does_not_hold_up_the_chain(monkeypatch):
+    """REQ-INT-013: VIES overruns its budget → the Firmenbuch starts when that budget ends, with the input only."""
+    monkeypatch.setattr(runner, "SOURCE_TIME_BUDGET", 0.3)
+    vies, firmenbuch, bmf, gisa = chain(vies_seconds=3)
+    started = time.monotonic()
+    results = runner.run_checks(PARTNER, adapters=[vies, firmenbuch, bmf, gisa])
+    assert time.monotonic() - started < 1.5
+    assert [r.result for r in results] == ["UNKNOWN", TRUE, TRUE, TRUE]
+    assert firmenbuch.got.vies_name == ""
+
+
+def test_req_int_013_every_source_hanging_ends_after_three_budgets(monkeypatch):
+    """REQ-INT-013: all sources never answer → the request ends after VIES, Firmenbuch and GISA budgets, one after
+    the other (24 s with the real 8 s budget), and every check is UNKNOWN."""
+    monkeypatch.setattr(runner, "SOURCE_TIME_BUDGET", 0.2)
+    vies = ChainAdapter("VIES", seconds=3)
+    firmenbuch = ChainAdapter("Firmenbuch", depends_on=("VIES",), seconds=3)
+    bmf = ChainAdapter("BMF", depends_on=("VIES", "Firmenbuch"), seconds=3)
+    gisa = ChainAdapter("GISA", depends_on=("VIES", "Firmenbuch"), seconds=3)
+    hfu = ChainAdapter("HFU", seconds=3)
+    started = time.monotonic()
+    results = runner.run_checks(PARTNER, adapters=[vies, bmf, hfu, firmenbuch, gisa])
+    elapsed = time.monotonic() - started
+    assert 0.6 <= elapsed < 0.6 + 0.4
+    assert [r.result for r in results] == ["UNKNOWN"] * 5
+
+
+def test_req_func_039_sources_without_a_dependency_run_alongside_the_chain():
+    """REQ-FUNC-039: HFU doesn't wait for VIES; each source in the chain has its own budget from its start."""
+    vies = ChainAdapter("VIES", seconds=0.3)
+    firmenbuch = ChainAdapter("Firmenbuch", depends_on=("VIES",), seconds=0.3)
+    hfu = ChainAdapter("HFU", seconds=0.3)
+    started = time.monotonic()
+    runner.run_checks(PARTNER, adapters=[vies, hfu, firmenbuch])
+    assert hfu.started - started < 0.15
+    assert firmenbuch.started - started >= 0.3
+    # Chain 0.6 s, HFU at the same time: not 0.9 s one after the other.
+    assert time.monotonic() - started < 0.85
+
+
+def test_req_func_039_a_source_cannot_change_the_callers_input():
+    """REQ-FUNC-039: only the passed-on fields reach later sources; a fault in pass_on costs only that."""
+
+    class Broken(ChainAdapter):
+        def pass_on(self, results):
+            raise ValueError("bad result")
+
+    vies = ChainAdapter("VIES", gives={"vat_number": "DE999999999", "vies_name": "STRABAG SE", "vies_address": 7})
+    broken = Broken("Firmenbuch", depends_on=("VIES",))
+    gisa = ChainAdapter("GISA", depends_on=("VIES", "Firmenbuch"))
+    results = runner.run_checks(PARTNER, adapters=[vies, broken, gisa])
+    assert [r.result for r in results] == [TRUE] * 3
+    assert (gisa.got.vat_number, gisa.got.vies_name, gisa.got.vies_address) == (PARTNER.vat_number, "STRABAG SE", "")
+
+
+def test_req_func_039_a_dependency_that_does_not_apply_is_not_waited_for():
+    """REQ-FUNC-038, REQ-FUNC-039: a source that doesn't apply to the partner holds up no one."""
+
+    class NotApplicable(ChainAdapter):
+        def applies_to(self, partner):
+            return False
+
+    vies = NotApplicable("VIES", gives={"vies_name": "never"})
+    firmenbuch = ChainAdapter("Firmenbuch", depends_on=("VIES",))
+    results = runner.run_checks(PARTNER, adapters=[vies, firmenbuch])
+    assert [r.result for r in results] == ["NOT_APPLICABLE", TRUE]
+    assert firmenbuch.got.vies_name == ""

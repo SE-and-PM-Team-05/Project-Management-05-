@@ -209,3 +209,28 @@ def test_req_func_039_duplicate_result_keeps_the_first(caplog):
     results = runner.run_checks(PARTNER, adapters=[adapter("A", ("one",), run=run)])
     assert [(r.check, r.result) for r in results] == [("one", TRUE)]
     assert "returned one twice" in caplog.text
+
+
+def test_req_maint_003_sources_waiting_for_each_other_are_rejected():
+    """REQ-MAINT-003: a dependency cycle would never start, so the registry rejects it at start-up."""
+    first = adapter("A", ("a",))
+    second = adapter("B", ("b",))
+    first.depends_on, second.depends_on = ("B",), ("A",)
+    with pytest.raises(RegistryError, match="wait for each other"):
+        validate([first, second])
+    first.depends_on = "B"
+    with pytest.raises(RegistryError, match="tuple"):
+        validate([first])
+
+
+def test_req_func_039_registry_runs_vies_then_firmenbuch_then_bmf_and_gisa():
+    """REQ-FUNC-039: the registered chain (SCRUM-96): HFU and VIES first, the Firmenbuch after VIES, BMF and GISA
+    after both."""
+    depends_on = {a.source: a.depends_on for a in ADAPTERS}
+    assert depends_on == {
+        "VIES": (),
+        "BMF": ("VIES", "Firmenbuch"),
+        "OEGK": (),
+        "Firmenbuch": ("VIES",),
+        "GISA": ("VIES", "Firmenbuch"),
+    }

@@ -8,7 +8,7 @@ import pytest
 
 from checks.models import CheckRequestResult, FakeCompany, SyncLog
 from checks.results import CheckResult, Partner, utc_now
-from checks.sources.bmf import BmfAdapter
+from checks.sources.bmf import BmfAdapter, find_match, normalize_fn
 from tests.test_checks_api import VALID_INPUT, checks_of, make_user, post, vies_answer
 
 PARTNER = Partner(vat_number="ATU12345678", company_name="Muster Bau GmbH")
@@ -71,6 +71,24 @@ def test_req_func_033_fn_match_ignores_case_spaces_and_prefix_when_vat_differs(d
     result = run(partner)
     assert result.result == "TRUE"
     assert result.details["matchedBy"] == "companyRegisterNumber"
+
+
+@pytest.mark.parametrize(("listed", "given"), [("088983h", "88983h"), ("88983h", "FN 088983 H")])
+def test_req_func_033_fn_match_ignores_leading_zeros(db, listed, given):
+    """REQ-FUNC-033: an FN with and without leading zeros is the same FN, as in the Firmenbuch and GISA (SCRUM-99)."""
+    make_sync()
+    make_entry(vat_number="ATU99999999", company_register_number=listed)
+    result = run(Partner(vat_number="ATU12345678", company_register_number=given))
+    assert (result.result, result.details["matchedBy"]) == ("TRUE", "companyRegisterNumber")
+    # The list entry is reported as BMF wrote it.
+    assert result.details["companyRegisterNumber"] == listed
+
+
+def test_req_func_033_one_fn_rule_for_all_sources():
+    """REQ-FUNC-033, REQ-FUNC-035, REQ-FUNC-036: every spelling of an FN becomes one form (SCRUM-99)."""
+    assert {normalize_fn(fn) for fn in ("88983h", "088983h", "FN 088983 h", "fn88983H")} == {"88983h"}
+    entry = mock.Mock(vat_number="ATU99999999", company_register_number="088983h", spec=FakeCompany)
+    assert find_match(Partner(vat_number="ATU12345678", company_register_number="88983h"), [entry])[0] == "TRUE"
 
 
 def test_req_func_033_name_only_match_is_ambiguous(db):

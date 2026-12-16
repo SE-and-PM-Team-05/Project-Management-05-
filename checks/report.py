@@ -123,7 +123,8 @@ def _list_checks(request):
     unknown = sorted(set(request.GET) - set(API_PARAMETERS))
     if unknown:
         # An ignored misspelt filter would silently return too many requests.
-        fields = {name: [_("Unknown parameter.")] for name in unknown}
+        known = ", ".join(API_PARAMETERS)
+        fields = {name: [_("Unknown parameter. Use one of: %(names)s.") % {"names": known}] for name in unknown}
         return api_error(400, "INVALID_INPUT", _("Some parameters are invalid."), fields)
     form = ReportFilterForm({field: request.GET.get(parameter, "") for parameter, field in API_PARAMETERS.items()})
     if not form.is_valid():

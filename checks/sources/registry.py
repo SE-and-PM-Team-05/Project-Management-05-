@@ -34,4 +34,27 @@ def validate(adapters):
             if check in check_owners:
                 raise RegistryError(f"Check {check!r} is answered by both {check_owners[check]} and {name}")
             check_owners[check] = name
+    _check_dependencies(adapters, sources)
     return list(adapters)
+
+
+def _check_dependencies(adapters, sources):
+    """No source may wait for itself, even through others. A source it names but that isn't registered is skipped,
+    as the runner skips one that doesn't apply to the partner.
+    """
+    for adapter in adapters:
+        if isinstance(adapter.depends_on, str):
+            raise RegistryError(f"{type(adapter).__name__} must list depends_on as a tuple of source names")
+    depends_on = {a.source: [s for s in a.depends_on if s in sources] for a in adapters}
+    done = set()
+
+    def visit(source, path):
+        if source in path:
+            raise RegistryError("Sources wait for each other: " + " -> ".join([*path, source]))
+        if source not in done:
+            for needed in depends_on[source]:
+                visit(needed, [*path, source])
+            done.add(source)
+
+    for source in depends_on:
+        visit(source, [])

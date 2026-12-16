@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% load i18n %}
 
 {% block content %}
-<h1>Invitation Accepted!</h1>
+<h1>{% translate "Invitation Accepted!" %}</h1>
 
-<p>You are now a member of your organization on BizPartnerCheck.</p>
+<p>{% translate "You are now a member of your organization on BizPartnerCheck." %}</p>
 
-<a href="{% url 'home' %}">Go to the start page</a>
+<a href="{% url 'home' %}">{% translate "Go to the start page" %}</a>
 {% endblock %}

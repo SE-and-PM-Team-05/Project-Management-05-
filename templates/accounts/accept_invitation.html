@@ -1,12 +1,13 @@
 {% extends "base.html" %}
+{% load i18n %}
 
 {% block content %}
-<h1>Accept Your Invitation</h1>
+<h1>{% translate "Accept Your Invitation" %}</h1>
 
-<p>Join {{ invitation.organization.name }} on BizPartnerCheck as {{ user.email }}.</p>
+<p>{% blocktranslate with organization=invitation.organization.name email=user.email %}Join {{ organization }} on BizPartnerCheck as {{ email }}.{% endblocktranslate %}</p>
 
 <form method="post">
     {% csrf_token %}
-    <button type="submit">Join {{ invitation.organization.name }}</button>
+    <button type="submit">{% blocktranslate with organization=invitation.organization.name %}Join {{ organization }}{% endblocktranslate %}</button>
 </form>
 {% endblock %}

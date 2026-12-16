@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n results %}
 {% comment %}
 REQ-FUNC-053 (SCRUM-91): every matching check request in one printable report. The same content as the JSON
 report (checks.report.build_report), except each check's "details" (e.g. the VIES reference number), which would
@@ -9,22 +9,6 @@ UNKNOWN keeps its reason and is never shown as a pass or a fail (SRS 3.2.4).
 {% endcomment %}
 {% block title %}{% translate "Check report" %} – BizPartnerCheck{% endblock %}
 {% block content %}
-<style>
-  body { max-width: none; margin: 1rem 2rem; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; }
-  dt { font-weight: 600; }
-  dd { margin: 0; }
-  table { border-collapse: collapse; width: 100%; font-size: .85rem; }
-  th, td { border: 1px solid #ccc; padding: .25rem .4rem; text-align: left; vertical-align: top; }
-  thead { display: table-header-group; }  /* repeat the header on every printed page */
-  tr { break-inside: avoid; }
-  td ul { margin: 0; padding-left: 1rem; }
-  @media print {
-    header, .no-print { display: none; }
-    body { margin: 0; }
-  }
-</style>
-
 <h1>{% translate "Check report" %}</h1>
 
 {% if errors %}
@@ -46,7 +30,7 @@ UNKNOWN keeps its reason and is never shown as a pass or a fail (SRS 3.2.4).
     <dt>{% translate "Checks" %}</dt><dd>{{ report.count }}</dd>
   </dl>
 
-  <table>
+  <div class="table-scroll"><table>
     <thead>
       <tr>
         <th>{% translate "Received (UTC)" %}</th>
@@ -79,20 +63,20 @@ UNKNOWN keeps its reason and is never shown as a pass or a fail (SRS 3.2.4).
             <ul>
               {% for check in entry.checks %}
                 <li>
-                  {{ check.check }}: <strong>{{ check.result }}</strong>{% if check.reason %} / {{ check.reason }}{% endif %}
+                  {{ check.check }}: {% result_badge check.result check.check %}{% if check.reason %} / {{ check.reason }}{% endif %}
                   ({{ check.source }}{% if check.dataTimestamp %}, {{ check.dataTimestamp }}{% endif %}{% if check.stale %}, {% translate "stale" %}{% endif %})
                 </li>
               {% endfor %}
             </ul>
           </td>
-          <td>{% if "allChecksPassed" in entry %}{{ entry.allChecksPassed|yesno:"yes,no" }}{% else %}–{% endif %}</td>
+          <td>{% if "allChecksPassed" in entry %}{% if entry.allChecksPassed %}{% translate "yes" %}{% else %}{% translate "no" %}{% endif %}{% else %}–{% endif %}</td>
           <td><a href="{% url 'check_detail' entry.requestId %}"><code>{{ entry.requestId }}</code></a></td>
         </tr>
       {% empty %}
         <tr><td colspan="7">{% translate "No checks match these filters." %}</td></tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   <p><em>{{ report.disclaimer }}</em></p>
 {% endif %}
 {% endblock %}

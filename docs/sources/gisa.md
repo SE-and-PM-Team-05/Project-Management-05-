@@ -131,5 +131,4 @@ What this settled:
 ## Open points
 
 - SCRUM-99: compare FNs the same way in the Firmenbuch, GISA and BMF checks.
-- SCRUM-96: GISA runs after the Firmenbuch and uses the FN it found when none is given.
 - The API key expires one year after it was issued (see "API key" above).

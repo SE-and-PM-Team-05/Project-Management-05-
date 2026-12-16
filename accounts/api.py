@@ -15,6 +15,7 @@ from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.translation import gettext as _
 from django.views.decorators.csrf import csrf_exempt
 
+from audit import log as audit
 from checks.results import format_utc
 from checks.views import api_error, csrf_failure
 
@@ -49,8 +50,11 @@ def json_api(allowed_methods):
         def wrapper(request, *args, **kwargs):
             try:
                 if request.method not in allowed_methods:
-                    response = api_error(405, "METHOD_NOT_ALLOWED", _("Method not allowed."))
-                    response["Allow"] = ", ".join(allowed_methods)
+                    methods = ", ".join(allowed_methods)
+                    response = api_error(
+                        405, "METHOD_NOT_ALLOWED", _("Use %(methods)s for this address.") % {"methods": methods}
+                    )
+                    response["Allow"] = methods
                     return response
                 if not request.user.is_authenticated:
                     return api_error(401, "NOT_AUTHENTICATED", _("Log in to use the API."))
@@ -119,6 +123,7 @@ def create_token(request):
         return api_error(400, "INVALID_INPUT", _("Some fields are invalid."), errors)
 
     token, value = ApiToken.issue(owner, name.strip(), created_by=request.user, expires_at=expires_at)
+    audit.record_token_created(request.user, token)
     body = token_json(token)
     body["token"] = value  # the only time the full value leaves the server (REQ-FUNC-022)
     response = JsonResponse(body, status=201)
@@ -153,6 +158,9 @@ def revoke_token(request, token_id):
     """DELETE /api/v1/tokens/{id}: revoke a token; 404 for tokens the caller may not see (REQ-FUNC-013)."""
     token = visible_tokens(request.user).filter(pk=token_id).first()
     if token is None:
-        return api_error(404, "NOT_FOUND", _("Token not found."))
-    token.revoke()
+        return api_error(
+            404, "NOT_FOUND", _("No token with this ID that you can manage. Check the ID on the API tokens page.")
+        )
+    if token.revoke():
+        audit.record_token_revoked(request.user, token)
     return HttpResponse(status=204)

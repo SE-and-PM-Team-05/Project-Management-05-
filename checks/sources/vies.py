@@ -90,6 +90,14 @@ class ViesAdapter(SourceAdapter):
     source = "VIES"
     checks = ("vatValid", "nameMatchesVat")
 
+    def pass_on(self, results):
+        """The name and address VIES registered for the VAT number, for the Firmenbuch, BMF and GISA (SCRUM-96)."""
+        details = {r.check: r.details for r in results}
+        return {
+            "vies_name": details.get("nameMatchesVat", {}).get("registeredName", ""),
+            "vies_address": details.get("vatValid", {}).get("registeredAddress", ""),
+        }
+
     def run(self, partner, deadline):
         try:
             data, queried_at = query_vies(partner.vat_number, deadline, partner.requesting_organization_vat_number)

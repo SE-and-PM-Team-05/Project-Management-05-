@@ -9,7 +9,12 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import get_language
+from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
+from mozilla_django_oidc.views import OIDCAuthenticationRequestView
+
+from audit import log as audit
 
 from .forms import InvitationForm, MemberEditForm, RegistrationForm
 from .models import Invitation, User
@@ -18,6 +23,13 @@ PROTECTED_ROLES = [
     ("is_org_admin", "Org Admin"),
     ("is_review_user", "Review User"),
 ]
+
+
+class KeycloakLoginView(OIDCAuthenticationRequestView):
+    """Open Keycloak's login and sign-up pages in the app's language; Keycloak keeps it for its emails (REQ-INT-001)."""
+
+    def get_extra_params(self, request):
+        return {**super().get_extra_params(request), "ui_locales": get_language()}
 
 
 def last_active_role(member, roles_removed):
@@ -45,11 +57,16 @@ def register(request):
 
     if request.method == "POST" and form.is_valid():
         organization = form.save(request.user)
+        if organization:
+            request.user.refresh_from_db()
+            audit.record_organization_registered(request.user)
         if organization and organization.vat_unverified:
             messages.warning(
                 request,
-                "Your organization is registered, but VIES, the EU's VAT number register, could not be reached to "
-                "verify your VAT number. It is marked “VAT unverified” for now.",
+                _(
+                    "Your organization is registered, but VIES, the EU's VAT number register, could not be reached to "
+                    "verify your VAT number. It is marked “VAT unverified” for now."
+                ),
             )
         return redirect("team_members")
 
@@ -59,7 +76,7 @@ def register(request):
 @login_required
 def team_members(request):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can manage team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can manage team members."))
 
     members = User.objects.filter(organization=request.user.organization).order_by("first_name", "last_name")
 
@@ -74,7 +91,7 @@ def team_members(request):
 @transaction.atomic
 def invite_member(request):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can invite team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can invite team members."))
 
     form = InvitationForm(request.POST or None)
 
@@ -85,7 +102,10 @@ def invite_member(request):
         if User.objects.filter(email__iexact=email).exclude(organization=None, is_superuser=False).exists():
             form.add_error(
                 "email",
-                "This person can't be invited.",
+                _(
+                    "This email address already belongs to an account in an organization, so it can't be invited. "
+                    "Use another email address."
+                ),
             )
 
         elif Invitation.objects.filter(
@@ -97,7 +117,7 @@ def invite_member(request):
         ).exists():
             form.add_error(
                 "email",
-                "A pending invitation already exists for this email address.",
+                _("A pending invitation already exists for this email address."),
             )
 
         else:
@@ -116,17 +136,18 @@ def invite_member(request):
             invitation_url = request.build_absolute_uri(reverse("accept_invitation", args=[token]))
 
             send_mail(
-                subject="Invitation to BizPartnerCheck",
-                message=(
-                    f"You have been invited to join "
-                    f"{invitation.organization.name} on BizPartnerCheck.\n\n"
-                    f"Accept your invitation here:\n{invitation_url}\n\n"
+                subject=_("Invitation to BizPartnerCheck"),
+                message=_(
+                    "You have been invited to join %(organization)s on BizPartnerCheck.\n\n"
+                    "Accept your invitation here:\n%(url)s\n\n"
                     "This invitation expires in 7 days."
-                ),
+                )
+                % {"organization": invitation.organization.name, "url": invitation_url},
                 from_email=None,
                 recipient_list=[email],
                 fail_silently=False,
             )
+            audit.record_invitation_sent(request.user, invitation)
 
             return redirect("team_members")
 
@@ -169,6 +190,7 @@ def accept_invitation(request, token):
 
             invitation.accepted_at = timezone.now()
             invitation.save(update_fields=["accepted_at"])
+            audit.record_member_joined(user)
 
             return render(request, "accounts/invitation_accepted.html")
 
@@ -179,7 +201,7 @@ def accept_invitation(request, token):
 @transaction.atomic
 def edit_member(request, member_id):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can edit team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can edit team members."))
 
     member = get_object_or_404(
         User.objects.select_for_update(),
@@ -207,10 +229,11 @@ def edit_member(request, member_id):
         if role_name:
             messages.error(
                 request,
-                f"You cannot remove the last active {role_name}.",
+                _("You cannot remove the last active %(role)s.") % {"role": role_name},
             )
             return redirect("team_members")
 
+        before = audit.member_state(member)
         member.first_name = data["first_name"]
         member.last_name = data["last_name"]
         member.is_org_admin = data["is_org_admin"]
@@ -218,6 +241,7 @@ def edit_member(request, member_id):
         member.is_review_user = data["is_review_user"]
 
         member.save()
+        audit.record_member_update(request.user, before, member)
 
         return redirect("team_members")
 
@@ -233,7 +257,7 @@ def edit_member(request, member_id):
 @transaction.atomic
 def deactivate_member(request, member_id):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can deactivate team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can deactivate team members."))
 
     member = get_object_or_404(
         User.objects.select_for_update(),
@@ -248,13 +272,15 @@ def deactivate_member(request, member_id):
     if role_name:
         messages.error(
             request,
-            f"You cannot deactivate the last active {role_name}.",
+            _("You cannot deactivate the last active %(role)s.") % {"role": role_name},
         )
         return redirect("team_members")
 
     if member.is_active:
+        before = audit.member_state(member)
         member.is_active = False
         member.save(update_fields=["is_active"])
+        audit.record_member_update(request.user, before, member)
 
     return redirect("team_members")
 
@@ -264,7 +290,7 @@ def deactivate_member(request, member_id):
 @transaction.atomic
 def reactivate_member(request, member_id):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can reactivate team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can reactivate team members."))
 
     member = get_object_or_404(
         User.objects.select_for_update(),
@@ -272,8 +298,10 @@ def reactivate_member(request, member_id):
         organization=request.user.organization,
     )
 
+    before = audit.member_state(member)
     member.is_active = True
     member.save(update_fields=["is_active"])
+    audit.record_member_update(request.user, before, member)
 
     return redirect("team_members")
 
@@ -283,7 +311,7 @@ def reactivate_member(request, member_id):
 @transaction.atomic
 def delete_member(request, member_id):
     if not request.user.is_org_admin or request.user.organization is None:
-        return HttpResponseForbidden("Only Organization Admins can delete team members.")
+        return HttpResponseForbidden(_("Only Organization Admins can delete team members."))
 
     member = get_object_or_404(
         User.objects.select_for_update(),
@@ -298,10 +326,11 @@ def delete_member(request, member_id):
     if role_name:
         messages.error(
             request,
-            f"You cannot delete the last active {role_name}.",
+            _("You cannot delete the last active %(role)s.") % {"role": role_name},
         )
         return redirect("team_members")
 
+    audit.record_member_deleted(request.user, member)
     member.delete()
 
     return redirect("team_members")

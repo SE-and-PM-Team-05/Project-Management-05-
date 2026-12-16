@@ -3,6 +3,7 @@ from django.http import HttpResponse
 from django.urls import include, path
 from django.views.generic import TemplateView
 
+from audit.views import audit_log
 from checks.listing import check_list
 from checks.report import check_report
 from checks.views import check_detail, check_form
@@ -20,11 +21,14 @@ urlpatterns = [
     path("healthz", healthz, name="healthz"),
     path("admin/", admin.site.urls),
     path("oidc/", include("mozilla_django_oidc.urls")),
+    # POST i18n/setlang/ stores the language picked in the menu (REQ-INT-002).
+    path("i18n/", include("django.conf.urls.i18n")),
     path("checks/", check_list, name="check_list"),
     path("checks/new", check_form, name="check_form"),
     path("checks/report", check_report, name="check_report"),
     path("checks/<uuid:request_id>/", check_detail, name="check_detail"),
     path("api/v1/health", health, name="api_health"),
+    path("audit/", audit_log, name="audit_log"),
     path("api/v1/", include("checks.urls")),
     path("api/v1/", include("accounts.api_urls")),
     path("", include("accounts.urls")),

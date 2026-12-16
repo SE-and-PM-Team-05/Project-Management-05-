@@ -1,14 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Register – BizPartnerCheck{% endblock %}
+{% load i18n %}
+{% block title %}{% translate "Register" %} – BizPartnerCheck{% endblock %}
 {% block content %}
-  <h1>Register your organization</h1>
-  <p>Registration is free. You ({{ user.email }}) become the Org Admin and can invite your team afterwards.</p>
+  <h1>{% translate "Register your organization" %}</h1>
+  <p>{% blocktranslate with email=user.email %}Registration is free. You ({{ email }}) become the Org Admin and can invite your team afterwards.{% endblocktranslate %}</p>
   <form method="post" novalidate>
     {% csrf_token %}
     {{ form.non_field_errors }}
     {% for field in form %}
       {% if field.name == "accept_terms" %}
-        <label>{{ field }} {{ field.label }} (<a href="{% url 'terms' %}" target="_blank">read the terms</a>)</label>
+        <label>{{ field }} {{ field.label }} (<a href="{% url 'terms' %}" target="_blank">{% translate "read the terms" %}</a>)</label>
       {% else %}
         <label for="{{ field.id_for_label }}">{{ field.label }}</label>
         {{ field }}
@@ -16,6 +17,6 @@
       {% endif %}
       {{ field.errors }}
     {% endfor %}
-    <button type="submit">Register</button>
+    <button type="submit">{% translate "Register" %}</button>
   </form>
 {% endblock %}

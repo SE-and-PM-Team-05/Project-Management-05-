@@ -544,3 +544,12 @@ def test_req_int_013_meldung_without_returncode_is_unavailable_not_false(code, e
     )
     result, _ = run(BY_FN, mock.Mock(status_code=200, content=answer_with_meldung.encode()))
     assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": error})
+
+
+def test_req_func_036_searches_by_the_fn_the_firmenbuch_found():
+    """REQ-FUNC-036, REQ-FUNC-039: without a given FN, GISA searches by the FN the Firmenbuch found (SCRUM-96)."""
+    partner = Partner(vat_number="ATU12345678", vies_name="MUSTER BAU GMBH", firmenbuch_fn="123456a")
+    result, post = run(partner, search(HIT), details())
+    assert (result.result, result.details["matchedBy"]) == (TRUE, "companyRegisterNumber")
+    assert sent(post)[1]["Firmenbuchnummer"] == "123456a"
+    assert "Name" not in sent(post)[1]

@@ -1,6 +1,7 @@
 import re
 
 from django.core.exceptions import ValidationError
+from django.utils.translation import gettext_lazy as _
 
 # EU member states plus Northern Ireland (XI); VIES uses EL for Greece.
 EU_PREFIXES = {
@@ -81,6 +82,6 @@ def validate_vat_number(value):
     vat = normalize_vat_number(value)
     prefix = vat[:2]
     if prefix not in EU_PREFIXES:
-        raise ValidationError("Enter an EU VAT number starting with its country code, e.g. ATU12345678.")
+        raise ValidationError(_("Enter an EU VAT number starting with its country code, e.g. ATU12345678."))
     if not re.fullmatch(COUNTRY_FORMATS[prefix], vat):
-        raise ValidationError("This is not a valid %(prefix)s VAT number format.", params={"prefix": prefix})
+        raise ValidationError(_("This is not a valid %(prefix)s VAT number format."), params={"prefix": prefix})
