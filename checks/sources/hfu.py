@@ -14,6 +14,7 @@ import requests
 
 from ..results import FALSE, SOURCE_UNAVAILABLE, TRUE, utc_now
 from .base import SourceAdapter
+from .http import attempt_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -49,14 +50,17 @@ def build_hfu_request(organization_uid, partner_uid, stichtag):
 def query_hfu(organization_uid, partner_uid, stichtag, deadline):
     """Ask the HFU service; retry once on network errors and server errors (REQ-REL-003)."""
     soap_xml = build_hfu_request(organization_uid, partner_uid, stichtag).encode("utf-8")
-    error = "UNKNOWN_ERROR"
+    error = "TIMEOUT"
 
     for attempt in (1, 2):
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise HfuUnavailable("TIMEOUT")
+        # The first attempt gets only half of the time left, so a retry still fits when it stalls (SCRUM-105).
+        timeout = attempt_timeout(deadline, attempt)
+        if timeout is None:
+            break
+        started = time.monotonic()
         try:
-            response = requests.post(HFU_URL, data=soap_xml, headers=HEADERS, timeout=remaining)
+            response = requests.post(HFU_URL, data=soap_xml, headers=HEADERS, timeout=timeout)
+            logger.info("HFU attempt %s: HTTP %s in %.2f s", attempt, response.status_code, time.monotonic() - started)
         except requests.Timeout:
             error = "TIMEOUT"
         except requests.RequestException:
@@ -76,7 +80,7 @@ def query_hfu(organization_uid, partner_uid, stichtag, deadline):
                 raise HfuUnavailable(f"HTTP_{response.status_code}")
             else:
                 error = f"HTTP_{response.status_code}"
-        logger.warning("HFU attempt %s failed: %s", attempt, error)
+        logger.warning("HFU attempt %s failed after %.2f s: %s", attempt, time.monotonic() - started, error)
     raise HfuUnavailable(error)
 
 

@@ -150,6 +150,30 @@ def test_two_timeouts_end_as_timeout():
     assert post.call_count == 2
 
 
+def test_first_attempt_gets_only_half_of_the_budget():
+    """Verifies REQ-INT-013, REQ-REL-003."""
+    code, post = query_fails([requests.Timeout(), requests.Timeout()])
+
+    first, second = (call.kwargs["timeout"] for call in post.call_args_list)
+    assert code == "TIMEOUT"
+    assert first <= 5 < second <= 10
+
+
+def test_no_time_left_for_the_retry_keeps_the_first_error():
+    """Verifies REQ-REL-003, REQ-INT-013."""
+
+    def busy_until_the_deadline(*args, timeout, **kwargs):
+        time.sleep(0.15)
+        return mock.Mock(status_code=503, content=b"busy")
+
+    with mock.patch("checks.sources.hfu.requests.post", side_effect=busy_until_the_deadline) as post:
+        with pytest.raises(HfuUnavailable) as error:
+            query_hfu("ATU12345678", "ATU12345675", "2026-11-16", time.monotonic() + 0.1)
+
+    assert post.call_count == 1
+    assert error.value.code == "HTTP_503"
+
+
 def test_retries_once_after_a_server_error():
     """Verifies REQ-REL-003."""
     result, post = query([mock.Mock(status_code=503, content=b"busy"), soap_response(dg="J")])
