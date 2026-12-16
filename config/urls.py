@@ -8,6 +8,7 @@ from checks.deletion import delete_checks
 from checks.listing import check_list
 from checks.report import check_report
 from checks.views import check_detail, check_form
+from config.legal import impressum, privacy
 from monitoring.health import health
 
 from .openapi import openapi
@@ -22,6 +23,9 @@ def healthz(request):
 urlpatterns = [
     path("", TemplateView.as_view(template_name="home.html"), name="home"),
     path("healthz", healthz, name="healthz"),
+    # Linked from the footer of every page (REQ-COMP-001).
+    path("privacy/", privacy, name="privacy"),
+    path("impressum/", impressum, name="impressum"),
     path("admin/", admin.site.urls),
     path("oidc/", include("mozilla_django_oidc.urls")),
     # POST i18n/setlang/ stores the language picked in the menu (REQ-INT-002).

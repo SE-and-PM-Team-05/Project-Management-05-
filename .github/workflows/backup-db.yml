@@ -1,0 +1,76 @@
+name: Daily database backup
+
+# REQ-AVAIL-003: once a day, Neon copies the production branch (the app's and Keycloak's databases) into a new
+# branch "backup-<UTC date and time>". A branch is a copy-on-write snapshot inside Neon, so no data leaves Neon or its
+# EU region (REQ-COMP-005): this job only sends API calls, never SQL. After today's backup exists, backups older than
+# MAX_AGE_HOURS are deleted, so every backup is gone about 7 days after it was made (REQ-COMP-002). If creating fails,
+# nothing is deleted. The Free plan's 10 branches per project hold production, 8 backups (during a run) and one
+# restore test.
+# Setup, restore and the restore test: docs/operations.md.
+
+on:
+  schedule:
+    # Daily at 02:41 UTC, before the BMF sync (03:17 UTC). GitHub may start scheduled runs late.
+    - cron: "41 2 * * *"
+  # Manual start, e.g. right before a risky deploy: Actions → Daily database backup → Run workflow.
+  workflow_dispatch:
+
+# The job only reads the repository; it talks to Neon through NEON_API_KEY, not through GitHub.
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-db
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+      # 6.5 days: a backup is deleted by the first daily run after this age, so it lives about 7 days.
+      MAX_AGE_HOURS: "156"
+    steps:
+      - name: Make today's backup, then delete old ones
+        run: |
+          if [ -z "$NEON_API_KEY" ] || [ -z "$NEON_PROJECT_ID" ]; then
+            echo "::error::The NEON_API_KEY secret or the NEON_PROJECT_ID variable is not set, so no backup was made. See docs/operations.md."
+            exit 1
+          fi
+          api="https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID"
+          auth=(-H "Authorization: Bearer $NEON_API_KEY" -H "Accept: application/json")
+
+          # First the new backup. No parent: Neon branches from the project's default branch, production.
+          # No compute: a backup needs none.
+          name="backup-$(date -u +%Y-%m-%d-%H%M)"
+          if ! curl --silent --show-error --fail-with-body -X POST "${auth[@]}" -H "Content-Type: application/json" \
+              -d "{\"branch\": {\"name\": \"$name\"}}" "$api/branches" > created.json; then
+            # Keep every old backup: if creating keeps failing, the last ones must not disappear one by one.
+            echo "::error::Neon refused to create $name, so there is no backup from today. No old backup was deleted."
+            cat created.json
+            exit 1
+          fi
+          echo "Created $name."
+
+          # Only now delete old backups, never the one just made.
+          failed=0
+          curl --silent --show-error --fail-with-body "${auth[@]}" "$api/branches" > branches.json
+          cutoff=$(date -u -d "-$MAX_AGE_HOURS hours" +%s)
+          old=$(jq -r --argjson cutoff "$cutoff" --arg new "$name" '.branches[]
+            | select(.name | startswith("backup-"))
+            | select(.name != $new)
+            | select((.created_at | sub("\\.[0-9]+"; "") | fromdateiso8601) < $cutoff)
+            | "\(.id) \(.name)"' branches.json)
+          while read -r id old_name; do
+            [ -z "$id" ] && continue
+            if curl --silent --show-error --fail-with-body -X DELETE "${auth[@]}" "$api/branches/$id" > /dev/null; then
+              echo "Deleted $old_name."
+            else
+              # Usually a branch made from it for a restore test still exists: delete that first.
+              echo "::error::Could not delete $old_name; it is older than $MAX_AGE_HOURS hours. See docs/operations.md."
+              failed=1
+            fi
+          done <<< "$old"
+          exit $failed

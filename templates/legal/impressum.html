@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Legal notice (Impressum)" %} – BizPartnerCheck{% endblock %}
+{% block content %}
+  {# REQ-COMP-001: legal notice, linked from every page. #}
+  <h1>{% translate "Legal notice (Impressum)" %}</h1>
+  <p><em>{% translate "Draft – the final wording is reviewed by the customer before the service is used beyond testing." %}</em></p>
+  <p>{% translate "Information under § 5 of the Austrian E-Commerce Act (ECG) and disclosure under § 25 of the Austrian Media Act (MedienG)." %}</p>
+
+  <h2>{% translate "Operator" %}</h2>
+  {% include "legal/_operator.html" %}
+
+  <h2>{% translate "About this service" %}</h2>
+  <p>{% translate "BizPartnerCheck is a student project of the course Practical Projects 2026/27 (Software Engineering and Project Management) at IMC Krems. It checks business partners against public Austrian and EU registers and is not a commercial service." %}</p>
+  <p>{% translate "Basic direction (§ 25 (4) MedienG): information about the service and how to use it." %}</p>
+  <p><a href="{% url 'privacy' %}">{% translate "Privacy notice" %}</a> · <a href="{% url 'terms' %}">{% translate "Terms of use" %}</a></p>
+{% endblock %}

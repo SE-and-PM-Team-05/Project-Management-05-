@@ -1174,3 +1174,151 @@ msgstr ""
 "Der Partner wird in allen Registern geprüft. Bei einem Unternehmen mit vielen "
 "Gewerbeberechtigungen kann das bis zu einer Minute dauern; bitte lassen Sie "
 "diese Seite geöffnet."
+
+#: templates/base.html templates/500.html templates/admin/base_site.html templates/legal/privacy.html templates/legal/impressum.html
+msgid "Privacy notice"
+msgstr "Datenschutzerklärung"
+
+#: templates/base.html templates/500.html templates/admin/base_site.html templates/legal/impressum.html
+msgid "Legal notice (Impressum)"
+msgstr "Impressum"
+
+#: templates/legal/_operator.html
+msgid "Not configured yet."
+msgstr "Noch nicht eingetragen."
+
+#: templates/legal/_operator.html
+msgid "Email:"
+msgstr "E-Mail:"
+
+#: templates/legal/privacy.html templates/legal/impressum.html
+msgid "Draft – the final wording is reviewed by the customer before the service is used beyond testing."
+msgstr "Entwurf – der endgültige Wortlaut wird mit dem Kunden abgestimmt, bevor der Dienst über den Testbetrieb hinaus genutzt wird."
+
+#: templates/legal/privacy.html
+msgid "Who is responsible"
+msgstr "Verantwortlicher"
+
+#: templates/legal/privacy.html
+msgid "The controller under the GDPR is the operator of BizPartnerCheck:"
+msgstr "Verantwortlicher im Sinne der DSGVO ist der Betreiber von BizPartnerCheck:"
+
+#: templates/legal/privacy.html
+msgid "What we process and why"
+msgstr "Welche Daten wir verarbeiten und wozu"
+
+#: templates/legal/privacy.html
+msgid "Your account:"
+msgstr "Ihr Konto:"
+
+#: templates/legal/privacy.html
+msgid "name, email address, your organization and your roles, so that you can log in and use the service (Art. 6(1)(b) GDPR). Your password is kept only by our login service (Keycloak)."
+msgstr "Name, E-Mail-Adresse, Ihre Organisation und Ihre Rollen, damit Sie sich anmelden und den Dienst nutzen können (Art. 6 Abs. 1 lit. b DSGVO). Ihr Passwort speichert nur unser Anmeldedienst (Keycloak)."
+
+#: templates/legal/privacy.html
+msgid "Your organization:"
+msgstr "Ihre Organisation:"
+
+#: templates/legal/privacy.html
+msgid "name, address and VAT number from the registration; the VAT number is checked with the EU's VIES service (Art. 6(1)(b) GDPR)."
+msgstr "Name, Adresse und UID-Nummer aus der Registrierung; die UID-Nummer wird beim EU-Dienst VIES geprüft (Art. 6 Abs. 1 lit. b DSGVO)."
+
+#: templates/legal/privacy.html
+msgid "Business partner checks:"
+msgstr "Prüfungen von Geschäftspartnern:"
+
+#: templates/legal/privacy.html
+msgid "the partner's VAT number and, if given, company name, company register number, address and your own reference; the results the public registers return, which can include names and addresses of persons such as sole traders; and who started the check. They are stored as evidence for your organization (Art. 6(1)(b) and (f) GDPR: the legitimate interest in checking a business partner before contracting)."
+msgstr "Die UID-Nummer des Partners und, falls angegeben, Firmenname, Firmenbuchnummer, Adresse und Ihre eigene Referenz; die Ergebnisse der öffentlichen Register, die Namen und Adressen von Personen wie Einzelunternehmern enthalten können; und wer die Prüfung gestartet hat. Sie werden als Nachweis für Ihre Organisation gespeichert (Art. 6 Abs. 1 lit. b und f DSGVO: berechtigtes Interesse, einen Geschäftspartner vor der Beauftragung zu prüfen)."
+
+#: templates/legal/privacy.html
+msgid "Audit log:"
+msgstr "Audit-Log:"
+
+#: templates/legal/privacy.html
+msgid "who did what and when in your organization (logins, changes to members and API tokens, API calls, deletions), without passwords, token values or check contents, to protect accounts and data (Art. 6(1)(f) GDPR)."
+msgstr "Wer in Ihrer Organisation wann was getan hat (Anmeldungen, Änderungen an Mitgliedern und API-Tokens, API-Aufrufe, Löschungen), ohne Passwörter, Token-Werte oder Prüfungsinhalte, zum Schutz von Konten und Daten (Art. 6 Abs. 1 lit. f DSGVO)."
+
+#: templates/legal/privacy.html
+msgid "Server logs:"
+msgstr "Server-Logs:"
+
+#: templates/legal/privacy.html
+msgid "technical records of requests, which our hosting provider keeps for 7 days, to run the service and find errors (Art. 6(1)(f) GDPR)."
+msgstr "Technische Aufzeichnungen von Anfragen, die unser Hosting-Anbieter 7 Tage lang aufbewahrt, um den Dienst zu betreiben und Fehler zu finden (Art. 6 Abs. 1 lit. f DSGVO)."
+
+#: templates/legal/privacy.html
+msgid "Where the data goes"
+msgstr "Wohin die Daten gehen"
+
+#: templates/legal/privacy.html
+msgid "These providers process data on our behalf: Render (hosting, Frankfurt), Neon (database, EU region Frankfurt) and Brevo (sending emails, EU). All data is stored in EU regions."
+msgstr "Diese Anbieter verarbeiten Daten in unserem Auftrag: Render (Hosting, Frankfurt), Neon (Datenbank, EU-Region Frankfurt) und Brevo (E-Mail-Versand, EU). Alle Daten werden in EU-Regionen gespeichert."
+
+#: templates/legal/privacy.html
+msgid "For each check, the partner's VAT number and, where needed, company register number or company name are sent to the public sources: the European Commission (VIES), the Austrian Federal Ministry of Finance (list of sham companies), the Austrian health insurance fund ÖGK (HFU list), the Austrian company register (Firmenbuch) and the Austrian trade licence register (GISA). The queries to VIES and the HFU list also carry your organization's VAT number as the requester."
+msgstr "Für jede Prüfung werden die UID-Nummer des Partners und, wo nötig, Firmenbuchnummer oder Firmenname an die öffentlichen Quellen übermittelt: die Europäische Kommission (VIES), das Bundesministerium für Finanzen (Liste der Scheinunternehmen), die Österreichische Gesundheitskasse ÖGK (HFU-Liste), das Firmenbuch und das Gewerbeinformationssystem Austria (GISA). Die Abfragen bei VIES und der HFU-Liste enthalten außerdem die UID-Nummer Ihrer Organisation als Anfragende."
+
+#: templates/legal/privacy.html
+msgid "How long we keep it"
+msgstr "Wie lange wir Daten speichern"
+
+#: templates/legal/privacy.html
+msgid "Accounts and organizations until they are deleted. When an account is deleted, stored checks keep the name of the person who started them as evidence."
+msgstr "Konten und Organisationen, bis sie gelöscht werden. Wird ein Konto gelöscht, behalten gespeicherte Prüfungen den Namen der Person, die sie gestartet hat, als Nachweis."
+
+#: templates/legal/privacy.html
+msgid "Checks until an Org Admin deletes them or the organization is deleted; deletion is complete."
+msgstr "Prüfungen, bis ein Org-Admin sie löscht oder die Organisation gelöscht wird; die Löschung ist vollständig."
+
+#: templates/legal/privacy.html
+msgid "The audit log until the organization is deleted."
+msgstr "Das Audit-Log, bis die Organisation gelöscht wird."
+
+#: templates/legal/privacy.html
+msgid "Server logs for 7 days. Database backups for about 7 days, so deleted data is also gone from the backups after that."
+msgstr "Server-Logs 7 Tage. Datenbank-Backups etwa 7 Tage, sodass gelöschte Daten danach auch aus den Backups entfernt sind."
+
+#: templates/legal/privacy.html
+msgid "Cookies"
+msgstr "Cookies"
+
+#: templates/legal/privacy.html
+msgid "We only use cookies the service needs to work: the login session, protection against cross-site request forgery and your language choice. Our login service sets its own session cookies for the same purpose. There is no tracking and no analytics."
+msgstr "Wir verwenden nur Cookies, die der Dienst zum Funktionieren braucht: die Anmeldesitzung, den Schutz vor Cross-Site-Request-Forgery und Ihre Sprachwahl. Unser Anmeldedienst setzt für denselben Zweck eigene Sitzungs-Cookies. Es gibt kein Tracking und keine Analyse."
+
+#: templates/legal/privacy.html
+msgid "Emails"
+msgstr "E-Mails"
+
+#: templates/legal/privacy.html
+msgid "We only send emails that are part of using the service: invitations to an organization, confirming your email address and resetting your password. No newsletters and no advertising."
+msgstr "Wir senden nur E-Mails, die zur Nutzung des Dienstes gehören: Einladungen in eine Organisation, die Bestätigung Ihrer E-Mail-Adresse und das Zurücksetzen Ihres Passworts. Keine Newsletter und keine Werbung."
+
+#: templates/legal/privacy.html
+msgid "Your rights"
+msgstr "Ihre Rechte"
+
+#: templates/legal/privacy.html
+msgid "You have the right of access, rectification, erasure, restriction of processing, data portability and objection (Art. 15–21 GDPR). Write to the contact address above. You can also lodge a complaint with the Austrian Data Protection Authority (Datenschutzbehörde, Barichgasse 40–42, 1030 Vienna, www.dsb.gv.at)."
+msgstr "Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15–21 DSGVO). Schreiben Sie an die oben genannte Kontaktadresse. Sie können sich außerdem bei der Datenschutzbehörde beschweren (Barichgasse 40–42, 1030 Wien, www.dsb.gv.at)."
+
+#: templates/legal/impressum.html
+msgid "Information under § 5 of the Austrian E-Commerce Act (ECG) and disclosure under § 25 of the Austrian Media Act (MedienG)."
+msgstr "Informationen gemäß § 5 E-Commerce-Gesetz (ECG) und Offenlegung gemäß § 25 Mediengesetz (MedienG)."
+
+#: templates/legal/impressum.html
+msgid "Operator"
+msgstr "Betreiber"
+
+#: templates/legal/impressum.html
+msgid "About this service"
+msgstr "Über diesen Dienst"
+
+#: templates/legal/impressum.html
+msgid "BizPartnerCheck is a student project of the course Practical Projects 2026/27 (Software Engineering and Project Management) at IMC Krems. It checks business partners against public Austrian and EU registers and is not a commercial service."
+msgstr "BizPartnerCheck ist ein studentisches Projekt der Lehrveranstaltung Practical Projects 2026/27 (Software Engineering and Project Management) an der IMC Krems. Es prüft Geschäftspartner anhand öffentlicher österreichischer und EU-Register und ist kein kommerzielles Angebot."
+
+#: templates/legal/impressum.html
+msgid "Basic direction (§ 25 (4) MedienG): information about the service and how to use it."
+msgstr "Grundlegende Richtung (§ 25 Abs. 4 MedienG): Information über den Dienst und seine Nutzung."

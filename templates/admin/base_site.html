@@ -1,0 +1,4 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{# REQ-COMP-001: the admin pages, including the Super Admin's login, link the privacy notice and the Impressum too. #}
+{% block footer %}<p style="padding: 0 40px; font-size: .85rem"><a href="{% url 'privacy' %}">{% translate "Privacy notice" %}</a> · <a href="{% url 'impressum' %}">{% translate "Legal notice (Impressum)" %}</a></p>{% endblock %}

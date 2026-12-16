@@ -12,6 +12,9 @@ Practical Projects 2026/27 (Project Management and Software Engineering). A 5-pe
 ## Tests
 - Every test function names the SRS requirement ID(s) it verifies at the start of its docstring, written exactly as in `docs/SRS.md` (e.g. `"""REQ-SEC-004: a locked account can log in again after 15 minutes."""`). `tests/test_traceability.py` fails in CI otherwise. Details: README, "Test names and SRS requirement IDs".
 
+## Migrations
+- Render migrates while the previous version still serves, and a rollback keeps the new schema (REQ-AVAIL-002). So a migration may add tables, nullable columns or columns with `db_default`, but must not remove, rename or tighten anything in the same release; split those into two releases (expand/contract, `docs/operations.md`). `tests/test_deploy_safety.py` enforces it.
+
 ## Commits and pull requests
 - Follow the Jira-key rules for branches, commits and pull requests in the README.
 - Never add AI attribution: no `Co-Authored-By` lines for AI tools in commit messages and no "Generated with …" lines in pull request descriptions. (Claude Code is also configured this way in `.claude/settings.json`.)
