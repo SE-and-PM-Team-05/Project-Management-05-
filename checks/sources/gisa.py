@@ -1,25 +1,25 @@
-"""GISA adapter: does the partner hold active business licenses, and who is responsible? (REQ-FUNC-036)
-Does it hold all the licenses the caller asked for? (REQ-FUNC-037)
+"""GISA adapter: which business licenses does the partner hold, and who is responsible? (REQ-FUNC-036)
 
 GISA's public interface V2 (SOAP 1.1, BMWET) can't be searched by VAT number, only by FN, company name or
 GISA number (interface documentation V2, SearchPersonJur). So, like the Firmenbuch check:
 
-- FN given: SearchPersonJur by FN, then GetGewerbeV2 for each license found, which gives the license's dates
-  and its responsible person. At least one active license → TRUE; none, or not in GISA at all → FALSE. Licenses
-  found only under another FN, or more than MAX_DETAILS → UNKNOWN / NO_DETAILS_FOUND, never FALSE.
+- FN given: SearchPersonJur by FN, then GetGewerbeV2 for every license found, which gives the license's status,
+  dates and responsible person. At least one active license → TRUE; none, or not in GISA at all → FALSE.
+  Licenses found only under another FN → UNKNOWN / NO_DETAILS_FOUND, never FALSE.
 - No FN: SearchPersonJur by the name VIES returned, else by the given company name. A match by name is never
   definite (SRS UC-04, 5c): UNKNOWN / AMBIGUOUS_MATCH with the licenses found, so a person can judge; no
   match → UNKNOWN / NO_DETAILS_FOUND. A name search never gives FALSE.
 
-hasRequiredLicenses is decided from the same licenses, without another call: without requiredLicenseCodes it
-is NOT_APPLICABLE; when inBusinessLicenseRegister is TRUE or FALSE, it is TRUE only if every requested code is
-among the active licenses, otherwise FALSE naming the missing ones; when inBusinessLicenseRegister is UNKNOWN,
-it is UNKNOWN for the same reason, because a missing license can't be told from one GISA didn't show.
+Every license is listed with its status (active, ended, dormant); the user judges whether they fit the work
+(customer decision 03.12.2026, SCRUM-100). The result is never based on a partial list: the licenses are read
+PARALLEL_DETAILS at a time, within GISA's quota (DETAILS_PER_MINUTE), and if they can't all be read before the
+deadline (a synchronous API check keeps its 8 s budget, REQ-INT-013), they are listed from the search answer
+alone and the result is UNKNOWN. Checks from the web form have no GISA budget (checks/runner.py).
 
-One GISA entry ("Gewerbe", with its own GISA number) is one license. A license counts as active unless it has
-ended (EndigungDatum on or before today) or is dormant (Ruhend/IstRuhend). The responsible person is the
-current commercial manager (gewerberechtlicher Geschäftsführer); without one, a natural person who holds the
-license exercises it personally and is named instead.
+One GISA entry ("Gewerbe", with its own GISA number) is one license. A license is active unless it has ended
+(EndigungDatum on or before today) or is dormant (Ruhend/IstRuhend). The responsible person is the current
+commercial manager (gewerberechtlicher Geschäftsführer); without one, a natural person who holds the license
+exercises it personally and is named instead.
 
 Request and response format follow the service's WSDL and XSDs (GisaPublicV2.svc?SingleWSDL). Responses are
 read by local names, so namespace prefixes don't matter. The details keys are agreed in
@@ -30,14 +30,19 @@ without a namespace; GISA finds an FN with or without leading zeros but writes i
 without problems has no Returncode at all, and a search without hits is an empty GewerbeListe.
 """
 
+import contextvars
 import logging
 import os
+import threading
+import time
 import xml.etree.ElementTree as ET
+from collections import deque
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from ..names import names_match
-from ..results import AMBIGUOUS_MATCH, FALSE, NO_DETAILS_FOUND, NOT_APPLICABLE, TRUE, UNKNOWN, CheckResult
+from ..results import AMBIGUOUS_MATCH, FALSE, NO_DETAILS_FOUND, TRUE
 from .base import SourceAdapter
 from .bmf import is_austrian, normalize_fn
 from .http import SourceUnavailable, post_within_budget
@@ -45,7 +50,6 @@ from .http import SourceUnavailable, post_within_budget
 logger = logging.getLogger(__name__)
 
 CHECK = "inBusinessLicenseRegister"
-REQUIRED_CHECK = "hasRequiredLicenses"
 GISA_URL = "https://www.gisa.gv.at/gisa-svc-public/GisaPublicV2.svc/soap"
 SOAP_NS = "http://schemas.xmlsoap.org/soap/envelope/"
 # Namespace of the operation elements and their `input` (xsd0).
@@ -53,12 +57,27 @@ SERVICE_NS = "http://gisa.wien.gv.at/public_svc/V2"
 # Namespace of the fields inside `input` (xsd3 has no target namespace); none, confirmed live (SCRUM-84).
 INPUT_NS = ""
 ACTION = SERVICE_NS + "/IGisaPublic/"
-# Each license found is read with its own GetGewerbeV2 call, one after another. With more licenses than this,
-# none is read, so the check stays within its 8 s budget (REQ-INT-013): they are listed from the search answer
-# alone (no responsible person or start date, dormant ones not left out) and the result is UNKNOWN, never a
-# TRUE from a partial list. Same as MAX_EXTRACTS in firmenbuch.py. Live (SCRUM-84) a search took up to 0.9 s and
-# a GetGewerbeV2 call up to 0.83 s, so 5 calls fit within the budget and more would not leave room for a retry.
-MAX_DETAILS = 5
+# Each license is read with its own GetGewerbeV2 call (up to 0.83 s live, SCRUM-84), this many at a time. A large
+# builder has about 55 licenses (PORR Bau GmbH), so reading them one by one would take about 46 s.
+PARALLEL_DETAILS = 5
+# GISA allows 200 GetGewerbeV2 calls per minute per API key, retries included. The count is kept per process, so by
+# default each gunicorn process (WEB_CONCURRENCY, gunicorn.conf.py) gets an equal share. With several instances,
+# set GISA_DETAILS_PER_MINUTE to 200 / (instances × processes) (docs/capacity.md).
+QUOTA_PER_MINUTE = 200
+
+
+def details_per_minute(environ=os.environ):
+    """GISA_DETAILS_PER_MINUTE if set, else this process's share of the key's quota: 200 / WEB_CONCURRENCY."""
+    if environ.get("GISA_DETAILS_PER_MINUTE"):
+        return int(environ["GISA_DETAILS_PER_MINUTE"])
+    return QUOTA_PER_MINUTE // max(int(environ.get("WEB_CONCURRENCY") or 2), 1)
+
+
+DETAILS_PER_MINUTE = details_per_minute()
+# Each GISA call, including its one retry, gets at most this long, also when the check itself has no budget.
+CALL_BUDGET = 8.0
+# Reading stops this long before the deadline, so the adapter answers before the runner cuts it off.
+DEADLINE_MARGIN = 0.3
 # GISA is Austrian, so "today" for an end date is today in Vienna.
 VIENNA = ZoneInfo("Europe/Vienna")
 # Meldung code for an unknown or expired API key (interface documentation V2, error codes).
@@ -138,15 +157,16 @@ def _is_fault(element):
     return element is not None and _local(element.tag) == "Fault"
 
 
-def _call(operation, soap_xml, deadline):
-    """POST one request; return (the operation's result element, UTC time of the answer).
+def _call(operation, soap_xml, deadline, before_retry=None):
+    """POST one request within CALL_BUDGET and `deadline`; return (the operation's result element, UTC time).
 
     Raises SourceUnavailable for no answer in time, a SOAP fault, Returncode ERROR or any other answer: only the
     expected result is read, so an unforeseen answer can never look like "no licenses".
     """
     response, queried_at = post_within_budget(
         GISA_URL,
-        deadline,
+        min(deadline, time.monotonic() + CALL_BUDGET),
+        before_retry=before_retry,
         source="GISA",
         # SOAP 1.1 sends faults with HTTP 500; the service rejected the request itself, so no retry.
         is_final=lambda reply: _is_fault(_body_element(reply.content)),
@@ -222,19 +242,34 @@ def responsible_person(gewerbe, today):
     return _person_name(_child(gewerbe, "InhaberDaten", "Inhaber", "NatPerson"))
 
 
+ACTIVE, ENDED, DORMANT = "active", "ended", "dormant"
+
+
+def license_status(license_, today):
+    """ENDED, DORMANT or ACTIVE for one Berechtigung of a GetGewerbeV2 result."""
+    if _has_ended(license_, today):
+        return ENDED
+    # IstRuhend is an xs:boolean, which may be written "true" or "1".
+    if _text(license_, "Ruhend", "IstRuhend") in ("true", "1"):
+        return DORMANT
+    return ACTIVE
+
+
 def parse_details(result, today):
-    """One license from a GetGewerbeV2 result as a `licenses` entry, or None if it isn't active today."""
+    """One license from a GetGewerbeV2 result as a `licenses` entry with its status, or None if it has none."""
     gewerbe = _child(result, "Gewerbe")
     license_ = _child(gewerbe, "BerechtigungDaten", "Berechtigung")
-    # IstRuhend is an xs:boolean, which may be written "true" or "1".
-    if license_ is None or _has_ended(license_, today) or _text(license_, "Ruhend", "IstRuhend") in ("true", "1"):
+    if license_ is None:
         return None
+    status = license_status(license_, today)
     entry = {
         "gisaNumber": _text(gewerbe, "GISAZahl"),
         "licenseCode": _text(license_, "GewerbeSchluessel"),
         "name": _text(license_, "Wortlaut"),
+        "status": status,
         "responsiblePerson": responsible_person(gewerbe, today),
         "activeSince": _date(_text(license_, "RechtswirksamAb")),
+        "endedOn": _date(_text(license_, "EndigungDatum")) if status == ENDED else "",
     }
     # Empty values are left out (register-result-details.md).
     return {key: value for key, value in entry.items() if value}
@@ -251,15 +286,35 @@ def search_entry(hit):
     return {key: hit[key] for key in ("gisaNumber", "licenseCode", "name") if hit[key]}
 
 
-def _code(code):
-    """A license code for comparing: case and surrounding spaces don't matter (register-result-details.md)."""
-    return code.strip().casefold()
+class OutOfTime(Exception):
+    """Not every license could be read before the deadline; never a sign that GISA is down."""
 
 
-def missing_codes(required, licenses):
-    """The requested codes, as the caller sent them, that none of the active `licenses` has."""
-    held = {_code(lic.get("licenseCode", "")) for lic in licenses}
-    return [code for code in required if _code(code) not in held]
+class CallQuota:
+    """At most `per_minute` calls in any 60 s, shared by all threads of this process (GISA's quota)."""
+
+    def __init__(self, per_minute):
+        self.per_minute = per_minute
+        self.calls = deque()
+        self.lock = threading.Lock()
+
+    def take(self, deadline):
+        """Wait for a free call; False if there is none before `deadline` (a time.monotonic() value)."""
+        while True:
+            with self.lock:
+                now = time.monotonic()
+                while self.calls and self.calls[0] <= now - 60:
+                    self.calls.popleft()
+                if len(self.calls) < self.per_minute:
+                    self.calls.append(now)
+                    return True
+                free_at = self.calls[0] + 60
+            if free_at >= deadline:
+                return False
+            time.sleep(free_at - now)
+
+
+DETAILS_QUOTA = CallQuota(DETAILS_PER_MINUTE)
 
 
 def today_in_vienna():
@@ -268,7 +323,7 @@ def today_in_vienna():
 
 class GisaAdapter(SourceAdapter):
     source = "GISA"
-    checks = (CHECK, REQUIRED_CHECK)
+    checks = (CHECK,)
     # Without an FN it searches by the FN the Firmenbuch found, else by the VIES name (REQ-FUNC-036, SCRUM-96).
     depends_on = ("VIES", "Firmenbuch")
 
@@ -278,43 +333,61 @@ class GisaAdapter(SourceAdapter):
     def run(self, partner, deadline):
         key = api_key()
         if not key:
-            register = self.unavailable("NOT_CONFIGURED")[0]
-        else:
-            try:
-                if partner.fn:
-                    register = self._by_fn(normalize_fn(partner.fn), key, deadline)
-                else:
-                    register = self._by_name(partner, key, deadline)
-            except SourceUnavailable as error:
-                register = self.unavailable(error.code)[0]
-        return [register, self._required(partner.required_license_codes, register)]
+            return self.unavailable("NOT_CONFIGURED")
+        try:
+            if partner.fn:
+                return [self._by_fn(normalize_fn(partner.fn), key, deadline)]
+            return [self._by_name(partner, key, deadline)]
+        except SourceUnavailable as error:
+            return self.unavailable(error.code)
 
-    def _required(self, required, register):
-        """hasRequiredLicenses (REQ-FUNC-037), from the inBusinessLicenseRegister result; no further call."""
-        if not required:
-            # Without requested codes the check doesn't apply, even when GISA is down.
-            return CheckResult(REQUIRED_CHECK, NOT_APPLICABLE, self.source)
-        moment = register.data_timestamp
-        if register.result == UNKNOWN:
-            # A license GISA didn't show can't be called missing; SOURCE_UNAVAILABLE keeps its error code.
-            details = register.details if list(register.details) == ["error"] else None
-            return self.unknown(REQUIRED_CHECK, register.reason, moment, details)
-        missing = missing_codes(required, register.details.get("licenses", []))
-        details = {"requiredLicenseCodes": list(required), "missingLicenseCodes": missing}
-        return self.result(REQUIRED_CHECK, FALSE if missing else TRUE, moment, details=details)
+    def _read_licenses(self, hits, key, deadline, with_holder=False):
+        """Every license among `hits` read with GetGewerbeV2, PARALLEL_DETAILS at a time, in the order found;
+        and the time of the last answer. `with_holder` adds each license's holder (name search).
 
-    def _active_licenses(self, hits, key, deadline, with_holder=False):
-        """The active licenses among `hits` (at most MAX_DETAILS), each read with GetGewerbeV2; and the time of
-        the last answer. `with_holder` adds each license's holder (name search).
+        Returns (None, None) if not all could be read before `deadline`, so a partial list is never used.
+        Raises SourceUnavailable if GISA fails to answer one of them.
         """
         today = today_in_vienna()
-        licenses, queried_at = [], None
-        for hit in hits:
-            result, queried_at = _call("GetGewerbeV2", build_details_request(key, hit["gisaNumber"]), deadline)
+        stop = deadline - DEADLINE_MARGIN
+
+        def read(hit):
+            if not DETAILS_QUOTA.take(stop):
+                raise OutOfTime
+            try:
+                # The retry needs a call of the quota too (GISA counts every call).
+                result, answered_at = _call(
+                    "GetGewerbeV2",
+                    build_details_request(key, hit["gisaNumber"]),
+                    stop,
+                    before_retry=lambda: DETAILS_QUOTA.take(stop),
+                )
+            except SourceUnavailable as error:
+                if error.code == "TIMEOUT" and time.monotonic() >= stop - DEADLINE_MARGIN:
+                    raise OutOfTime from error  # the check's deadline cut the call short, not GISA
+                raise
             entry = parse_details(result, today)
-            if entry is not None:
-                licenses.append(entry | (holder(hit) if with_holder else {}))
-        return licenses, queried_at
+            return (entry | (holder(hit) if with_holder else {}) if entry else None), answered_at
+
+        pool = ThreadPoolExecutor(max_workers=PARALLEL_DETAILS, thread_name_prefix="gisa")
+        try:
+            # Each call runs in a copy of this thread's context, so the request ID reaches its log lines (REQ-OBS-001).
+            futures = [pool.submit(contextvars.copy_context().run, read, hit) for hit in hits]
+            # FIRST_EXCEPTION: one license GISA can't answer makes the whole list unusable, so stop at once instead of
+            # waiting for the others; a hanging GISA otherwise held a web check for 11 rounds × 8 s (review of #85).
+            _, pending = wait(futures, timeout=max(stop - time.monotonic(), 0), return_when=FIRST_EXCEPTION)
+            failures = [f.exception() for f in futures if f.done() and f.exception() is not None]
+        finally:
+            # Calls still running end by `stop` on their own; the ones not started yet are dropped.
+            pool.shutdown(wait=False, cancel_futures=True)
+        for error in failures:
+            if not isinstance(error, OutOfTime):
+                raise error  # e.g. SourceUnavailable: GISA failed to answer one of them
+        if pending or failures:
+            return None, None
+        answers = [f.result() for f in futures]
+        licenses = [entry for entry, _ in answers if entry is not None]
+        return licenses, max(answered_at for _, answered_at in answers)
 
     def _by_fn(self, fn, key, deadline):
         result, queried_at = _call("SearchPersonJur", build_search_request(key, fn=fn), deadline)
@@ -328,14 +401,15 @@ class GisaAdapter(SourceAdapter):
             # GISA found licenses, but none under this FN (e.g. one with a court suffix or a typo in its answer),
             # so this is never FALSE.
             return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at)
-        if len(hits) > MAX_DETAILS:
-            # Too many to read within the budget, and a partial list could make hasRequiredLicenses wrong: the
-            # licenses are listed from the search answer for a person to check, but the result stays UNKNOWN.
+        licenses, answered_at = self._read_licenses(hits, key, deadline)
+        if licenses is None:
+            # Not all could be read in time (synchronous API check): listed from the search answer for a person
+            # to check, but never a TRUE or FALSE from a partial list.
             details = {"matchedBy": "companyRegisterNumber", "licenses": [search_entry(h) for h in hits]}
             return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at, details)
-        licenses, answered_at = self._active_licenses(hits, key, deadline)
+        active = any(lic.get("status") == ACTIVE for lic in licenses)
         details = {"matchedBy": "companyRegisterNumber", "licenses": licenses}
-        return self.result(CHECK, TRUE if licenses else FALSE, answered_at or queried_at, details=details)
+        return self.result(CHECK, TRUE if active else FALSE, answered_at, details=details)
 
     def _by_name(self, partner, key, deadline):
         name = partner.vies_name or partner.company_name
@@ -347,11 +421,11 @@ class GisaAdapter(SourceAdapter):
         if not hits:
             # A name search never says "no licenses" (SRS UC-04, 5c).
             return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at)
-        if len(hits) > MAX_DETAILS:
+        licenses, answered_at = self._read_licenses(hits, key, deadline, with_holder=True)
+        if licenses is None:
             licenses = [search_entry(h) | holder(h) for h in hits]
-            return self.unknown(CHECK, AMBIGUOUS_MATCH, queried_at, {"matchedBy": "name", "licenses": licenses})
-        licenses, answered_at = self._active_licenses(hits, key, deadline, with_holder=True)
-        queried_at = answered_at or queried_at
         if not licenses:
-            return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at)
-        return self.unknown(CHECK, AMBIGUOUS_MATCH, queried_at, {"matchedBy": "name", "licenses": licenses})
+            return self.unknown(CHECK, NO_DETAILS_FOUND, answered_at or queried_at)
+        return self.unknown(
+            CHECK, AMBIGUOUS_MATCH, answered_at or queried_at, {"matchedBy": "name", "licenses": licenses}
+        )

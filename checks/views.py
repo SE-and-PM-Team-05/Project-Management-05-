@@ -124,7 +124,9 @@ def run_and_store(user, partner, reference, received_at, channel, token=None):
     # The organization's own VAT number: the HFU service needs it (REQ-FUNC-034), and it lets VIES return a
     # reference number (REQ-FUNC-050).
     partner = replace(partner, requesting_organization_vat_number=user.organization.vat_number)
-    checks = run_checks(partner)
+    # The web form has no time limit for GISA, so every license is read; the API keeps its budgets
+    # (customer decision 03.12.2026, REQ-INT-013, SCRUM-100).
+    checks = run_checks(partner, without_budget=("GISA",) if channel == CheckRequest.CHANNEL_WEB else ())
     check_request = store_check_request(user, partner, reference, checks, received_at, channel, token)
     # Response shape of SRS Appendix B (REQ-FUNC-045); only the checks implemented so far are listed.
     body = check_request.to_json()
@@ -146,14 +148,8 @@ def check_form(request):
     if request.method == "POST":
         received_at = utc_now()
         values = {name: request.POST.get(name, "") for name in FORM_FIELDS}
-        values["requiredLicenseCodes"] = request.POST.get("requiredLicenseCodes", "")
-        data = {
-            **values,
-            # One text field, comma-separated, becomes the API's list.
-            "requiredLicenseCodes": [c.strip() for c in values["requiredLicenseCodes"].split(",") if c.strip()],
-        }
         try:
-            partner, reference = parse_check_input(data)
+            partner, reference = parse_check_input(values)
         except ValidationError as error:
             errors = error.message_dict  # nothing is run or stored (REQ-FUNC-030)
         else:
@@ -304,7 +300,6 @@ def store_check_request(user, partner, reference, checks, received_at, channel, 
             company_name=partner.company_name,
             company_register_number=partner.company_register_number,
             address=partner.address,
-            required_license_codes=list(partner.required_license_codes),
             reference=reference,
             received_at=received_at,
             completed_at=utc_now(),
