@@ -6,6 +6,7 @@ import pytest
 from django.urls import reverse
 
 from checks.models import CheckRequest
+from checks.runner import run_checks
 from tests.test_checks_api import URL, VALID_INPUT, make_user, vies_answer
 
 FORM_URL = reverse("check_form")
@@ -66,10 +67,33 @@ def test_form_check_is_stored_as_web(client, db, vies):
     assert (stored.channel, stored.token_name, stored.reference) == ("web", "", "PO-4711")
 
 
-def test_license_codes_are_split_at_commas(client, db, vies):
-    """REQ-FUNC-030: comma-separated license codes in the form become the API's list."""
-    login(client, is_request_user=True).post(FORM_URL, {**VALID_INPUT, "requiredLicenseCodes": " A1, ,B2 "})
-    assert CheckRequest.objects.get().required_license_codes == ["A1", "B2"]
+def test_req_func_037_form_has_no_license_codes(client, db, vies):
+    """REQ-FUNC-037: the form no longer asks for required license codes, and a sent value is ignored (SCRUM-100)."""
+    user_client = login(client, is_request_user=True)
+    assert "requiredLicenseCodes" not in user_client.get(FORM_URL).content.decode()
+    user_client.post(FORM_URL, {**VALID_INPUT, "requiredLicenseCodes": "A1, B2"})
+    assert CheckRequest.objects.get().required_license_codes == []
+
+
+def test_req_int_013_form_checks_run_gisa_without_a_budget(client, db, vies):
+    """REQ-INT-013: a check from the web form runs GISA without a time budget, so every license is read."""
+    with mock.patch("checks.views.run_checks", wraps=run_checks) as run:
+        login(client, is_request_user=True).post(FORM_URL, VALID_INPUT)
+    assert run.call_args.kwargs["without_budget"] == ("GISA",)
+
+
+def test_req_int_013_api_checks_keep_the_gisa_budget(client, db, vies):
+    """REQ-INT-013: a synchronous API check keeps every source's budget, GISA included."""
+    with mock.patch("checks.views.run_checks", wraps=run_checks) as run:
+        login(client, is_request_user=True).post(URL, VALID_INPUT, content_type="application/json")
+    assert run.call_args.kwargs["without_budget"] == ()
+
+
+def test_req_func_042_form_shows_a_loading_indicator(client, db):
+    """REQ-FUNC-042: the form has a "checking" message, hidden until submit, and the script that shows it."""
+    page = login(client, is_request_user=True).get(FORM_URL).content.decode()
+    assert 'id="check-running"' in page and 'role="status"' in page and " hidden>" in page
+    assert "js/check-form.js" in page
 
 
 def test_invalid_input_shows_the_error_and_runs_nothing(client, db, vies):

@@ -22,9 +22,11 @@ from monitoring.logs import JsonFormatter  # noqa: E402
 # Render's 512 MB instances.
 workers = int(os.environ.get("WEB_CONCURRENCY", "2"))
 threads = int(os.environ.get("GUNICORN_THREADS", "8"))
-# Provisional: a synchronous API check ends after at most 24 s of source time plus storing it. Web form checks have
-# no GISA budget (SRS 2.16) and can take longer; SCRUM-100 raises this (docs/capacity.md).
-timeout = 30
+# A synchronous API check ends after at most 24 s of source time plus storing it. Web form checks have no GISA budget
+# (SRS 2.16): a large builder's 55 licenses take about 10 s read 5 at a time, and checks.runner.UNBUDGETED_LIMIT stops
+# a hanging GISA after 100 s, so the longest form check (VIES 8 s + Firmenbuch 8 s + 100 s) stays below it (SCRUM-100).
+# Render lets a response take up to 100 minutes, so it doesn't cut these requests short.
+timeout = 120
 graceful_timeout = 30
 
 # gunicorn's own lines (start, stop, worker restarts) in the same JSON format as the app's (REQ-OBS-001). No access

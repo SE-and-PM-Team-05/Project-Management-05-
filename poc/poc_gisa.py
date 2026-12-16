@@ -3,15 +3,19 @@
 
 Prints what the adapter returns, GISA's raw answers and how long each call took, so the open points in
 docs/sources/gisa.md can be settled from real answers: the namespace of the request fields, how GISA writes
-an FN, how it answers a search without hits, and whether MAX_DETAILS (5) can be raised. An FN is looked up in
+an FN, how it answers a search without hits, and how long reading every license takes (SCRUM-100: the adapter
+runs as for the web form, without a GISA budget). An FN is looked up in
 both spellings, with and without leading zeros ("88983h" and "088983h"), and every FBNummer GISA writes is
 listed as it is, for SCRUM-99. The API key is read from GISA_API_KEY or the .env file and is never printed.
 
 Run from the repository root with the project's virtual environment active:
 
-    python poc/poc_gisa.py <FN> [license code ...]       e.g. python poc/poc_gisa.py 88983h 1234
+    python poc/poc_gisa.py <FN> [--save <folder>]          e.g. python poc/poc_gisa.py 88983h
     python poc/poc_gisa.py --name "<company name>"
     python poc/poc_gisa.py --gisa <GISA number> [...]     reads single licenses with GetGewerbeV2
+
+--save writes GISA's answers to the FN as test fixtures (tests/fixtures/gisa/README.md): search.xml and one
+details_<GISA number>.xml per license, with the API key removed.
 """
 
 import os
@@ -47,23 +51,30 @@ def spellings(fn):
     return list(dict.fromkeys([digits + letter, digits.zfill(6) + letter]))
 
 
-def lookup(partner, key, title):
-    """Run the adapter once, recording every GISA call; print the results, timings and raw answers."""
+def lookup(partner, key, title, save_to=None):
+    """Run the adapter once, recording every GISA call; print the results, timings and raw answers.
+
+    `save_to`: a folder to write the answers to as test fixtures.
+    """
     real_post = http.requests.post
     calls = []
 
     def recording_post(url, **kwargs):
+        # Licenses are read in parallel (SCRUM-100), so each call fills its own entry; list.append is thread-safe.
+        call = {"action": kwargs["headers"].get("SOAPAction", ""), "data": kwargs.get("data", b"")}
         started = time.monotonic()
         try:
             response = real_post(url, **kwargs)
+            call.update(status=response.status_code, content=response.content)
+            return response
         finally:
-            calls.append({"action": kwargs["headers"].get("SOAPAction", ""), "seconds": time.monotonic() - started})
-        calls[-1].update(status=response.status_code, content=response.content)
-        return response
+            call["seconds"] = time.monotonic() - started
+            calls.append(call)
 
     with mock.patch.object(http.requests, "post", side_effect=recording_post):
         started = time.monotonic()
-        results = gisa.GisaAdapter().run(partner, time.monotonic() + 8)
+        # As for the web form: no GISA budget, only the runner's guard (checks/runner.py).
+        results = gisa.GisaAdapter().run(partner, time.monotonic() + 100)
         total = time.monotonic() - started
 
     print(f"\n######## {title} ({total:.2f} s in all) ########")
@@ -80,7 +91,24 @@ def lookup(partner, key, title):
         print(text[:3000])
     if not calls:
         print("\nGISA was not called (see the result above).")
+    if save_to:
+        save_fixtures(calls, key, save_to)
     return calls
+
+
+def save_fixtures(calls, key, folder):
+    """Write each answer as search.xml or details_<GISA number>.xml, without the API key."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for call in calls:
+        if call.get("status") != 200:
+            continue
+        sent = call["data"].decode("utf-8") if isinstance(call["data"], bytes) else call["data"]
+        number = re.search(r"<GISAZahl>([^<]*)<", sent)
+        name = f"details_{number.group(1)}.xml" if "GetGewerbeV2" in call["action"] and number else "search.xml"
+        text = call["content"].decode("utf-8").replace(key, "<API key>")
+        (folder / name).write_text(text, encoding="utf-8")
+    print(f"\nSaved {len(calls)} answers to {folder}")
 
 
 def read_licenses(numbers, key):
@@ -120,11 +148,13 @@ def main(args):
     if args[0] == "--gisa":
         read_licenses(args[1:], key)
         return
-    fn, codes = args[0], tuple(args[1:])
+    fn = args[0]
+    save_to = args[args.index("--save") + 1] if "--save" in args[1:-1] else None
     timings = []
-    for spelling in spellings(fn):
-        partner = Partner(vat_number=VAT, company_register_number=spelling, required_license_codes=codes)
-        calls = lookup(partner, key, f"Search by FN sent as {spelling!r}")
+    for number, spelling in enumerate(spellings(fn)):
+        partner = Partner(vat_number=VAT, company_register_number=spelling)
+        # Saved once: the second spelling gives the same answers.
+        calls = lookup(partner, key, f"Search by FN sent as {spelling!r}", save_to if number == 0 else None)
         timings += [c["seconds"] for c in calls if "GetGewerbeV2" in c["action"]]
     if timings:
         average = sum(timings) / len(timings)

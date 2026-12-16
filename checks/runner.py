@@ -19,9 +19,13 @@ logger = logging.getLogger(__name__)
 
 # Maximum seconds per source and check request, including one retry (REQ-INT-013, REQ-REL-003).
 SOURCE_TIME_BUDGET = 8.0
+# A source run without a budget (`without_budget`, e.g. GISA for the web form) still stops after this long, so a
+# source that hangs can't hold the request past gunicorn's 120 s timeout (VIES 8 s + Firmenbuch 8 s + this).
+# Reading 55 licenses 5 at a time takes about 10 s, so a working source never gets near it (SCRUM-100).
+UNBUDGETED_LIMIT = 100.0
 
 
-def run_checks(partner, adapters=None):
+def run_checks(partner, adapters=None, without_budget=()):
     """Return the results of all checks, in registry order.
 
     Sources run in parallel unless one depends on another (REQ-FUNC-039): VIES first, then the Firmenbuch,
@@ -29,6 +33,9 @@ def run_checks(partner, adapters=None):
     source that fails, raises or is still running when its budget is over only turns its own checks into
     UNKNOWN / SOURCE_UNAVAILABLE (REQ-REL-001), and the sources that depend on it still run with the data
     they have.
+
+    Sources named in `without_budget` get no time budget, only the UNBUDGETED_LIMIT guard: checks from the web
+    form pass ("GISA",), so every license can be read (REQ-INT-013, REQ-FUNC-036).
     """
     adapters = ADAPTERS if adapters is None else adapters
     started_at = utc_now()
@@ -51,7 +58,8 @@ def run_checks(partner, adapters=None):
                 given = {}
                 for source in sorted(needs[adapter]):
                     given |= passed.get(source, {})
-                deadline = time.monotonic() + SOURCE_TIME_BUDGET
+                budget = UNBUDGETED_LIMIT if adapter.source in without_budget else SOURCE_TIME_BUDGET
+                deadline = time.monotonic() + budget
                 # Each thread gets a copy of the caller's context, so the request ID reaches the sources' log lines
                 # (REQ-OBS-001).
                 future = executor.submit(
@@ -96,7 +104,7 @@ def _finished(adapter, future, started_at):
     if future.done():
         logger.error("Source %s failed", adapter.source, exc_info=future.exception())
         return "ADAPTER_ERROR"
-    logger.warning("Source %s exceeded the %s s budget", adapter.source, SOURCE_TIME_BUDGET)
+    logger.warning("Source %s exceeded its time budget", adapter.source)
     return "TIMEOUT"
 
 

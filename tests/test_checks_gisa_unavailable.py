@@ -14,11 +14,11 @@ import pytest
 import requests
 
 from checks import runner
-from checks.results import SOURCE_UNAVAILABLE, TRUE, UNKNOWN, Partner, utc_now
+from checks.results import FALSE, SOURCE_UNAVAILABLE, TRUE, UNKNOWN, Partner, utc_now
 from checks.sources.base import SourceAdapter
 from checks.sources.gisa import GisaAdapter
 
-PARTNER = Partner(vat_number="ATU12345678", company_register_number="123456a", required_license_codes=("1234",))
+PARTNER = Partner(vat_number="ATU12345678", company_register_number="123456a")
 SOAP = "http://schemas.xmlsoap.org/soap/envelope/"
 FAULT = (
     f'<s:Envelope xmlns:s="{SOAP}"><s:Body><s:Fault><faultcode>s:Server</faultcode>'
@@ -139,3 +139,36 @@ def test_req_int_013_gisa_without_api_key_is_unavailable_without_a_call(monkeypa
         results = runner.run_checks(PARTNER, adapters=[OtherSource(), GisaAdapter()])
     assert post.call_count == 0
     assert_gisa_unavailable(results, "NOT_CONFIGURED")
+
+
+NO_HITS = (
+    f'<s:Envelope xmlns:s="{SOAP}"><s:Body><SearchPersonJurResponse xmlns="http://gisa.wien.gv.at/public_svc/V2">'
+    '<SearchPersonJurResult><GewerbeListe xmlns=""/></SearchPersonJurResult></SearchPersonJurResponse>'
+    "</s:Body></s:Envelope>"
+)
+
+
+def slow_answer(*args, **kwargs):
+    time.sleep(0.6)
+    return reply(200, NO_HITS.encode())
+
+
+def test_req_int_013_web_form_checks_have_no_gisa_budget(monkeypatch):
+    """REQ-INT-013: with GISA in `without_budget` (web form) a GISA slower than the budget still answers, while
+    the other sources keep their budget (SCRUM-100)."""
+    monkeypatch.setattr(runner, "SOURCE_TIME_BUDGET", 0.3)
+    with mock.patch("checks.sources.http.requests.post", side_effect=slow_answer):
+        results = runner.run_checks(PARTNER, adapters=[OtherSource(), GisaAdapter()], without_budget=("GISA",))
+    results = by_check(results)
+    assert results["inBusinessLicenseRegister"].result == FALSE
+    assert results["otherCheck"].result == TRUE
+
+
+def test_req_int_013_source_without_budget_is_still_stopped_by_the_guard(monkeypatch):
+    """REQ-INT-013: a source without a budget that hangs is still cut off after UNBUDGETED_LIMIT."""
+    monkeypatch.setattr(runner, "UNBUDGETED_LIMIT", 0.3)
+    with mock.patch("checks.sources.http.requests.post", side_effect=slow_answer):
+        started = time.monotonic()
+        results = runner.run_checks(PARTNER, adapters=[OtherSource(), GisaAdapter()], without_budget=("GISA",))
+    assert time.monotonic() - started < 0.55
+    assert_gisa_unavailable(results)

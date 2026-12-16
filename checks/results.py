@@ -29,7 +29,6 @@ class Partner:
     company_name: str = ""  # optional (REQ-FUNC-030); empty when not given
     company_register_number: str = ""
     address: str = ""
-    required_license_codes: tuple[str, ...] = ()
     requesting_organization_vat_number: str = ""
     # Filled by the runner from earlier sources (SCRUM-96, REQ-FUNC-039), never from the input: what VIES
     # returned for the VAT number, which the Firmenbuch searches by when no FN is given (REQ-FUNC-035), and
@@ -84,6 +83,7 @@ EXPECTED_VALUES = {
     "listedAsFakeCompany": FALSE,
     "inCompanyRegister": TRUE,
     "inBusinessLicenseRegister": TRUE,
+    # No longer checked (SCRUM-100), but requests stored before keep their result and its expected value.
     "hasRequiredLicenses": TRUE,
 }
 INFORMATIONAL_CHECKS = {"onHfuList"}

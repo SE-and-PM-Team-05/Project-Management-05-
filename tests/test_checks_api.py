@@ -138,7 +138,6 @@ def test_req_func_045_response_has_appendix_b_shape(api, vies):
         "onHfuList",
         "inCompanyRegister",
         "inBusinessLicenseRegister",
-        "hasRequiredLicenses",
     ]
 
 
@@ -257,7 +256,6 @@ def test_req_func_032_check_with_a_company_name_works_as_before(api, vies):
         ({"vatNumber": "GR123456789", "companyName": "X"}, {"vatNumber"}),  # Greece is EL in VIES
         ({"vatNumber": 12345678, "companyName": "X"}, {"vatNumber"}),
         ({**VALID_INPUT, "companyRegisterNumber": "12345"}, {"companyRegisterNumber"}),
-        ({**VALID_INPUT, "requiredLicenseCodes": "abc"}, {"requiredLicenseCodes"}),
         ({**VALID_INPUT, "companyName": "x" * 201}, {"companyName"}),
     ],
 )
@@ -373,7 +371,6 @@ def test_req_rel_004_check_is_stored_with_all_results(api, vies, request_user):
         ("onHfuList", "FALSE"),
         ("inCompanyRegister", "TRUE"),
         ("inBusinessLicenseRegister", "TRUE"),
-        ("hasRequiredLicenses", "NOT_APPLICABLE"),  # no license codes requested
     ]
     # The response is exactly what was stored.
     assert {**stored.to_json(), "disclaimer": body["disclaimer"]} == body
@@ -432,6 +429,7 @@ def test_req_func_050_all_evidence_fields_are_stored_for_an_unknown_request(api,
         **VALID_INPUT,
         "companyRegisterNumber": "FN 123456a",
         "address": "Ringstraße 1, 3500 Krems",
+        # No longer an input (SCRUM-100): ignored like any other unknown field, so old clients keep working.
         "requiredLicenseCodes": ["BAUMEISTER"],
         "reference": "PO-4711",
     }
@@ -447,7 +445,7 @@ def test_req_func_050_all_evidence_fields_are_stored_for_an_unknown_request(api,
     assert (stored.vat_number, stored.company_name) == ("ATU12345678", "Muster Bau GmbH")
     assert stored.company_register_number == "123456a"
     assert stored.address == "Ringstraße 1, 3500 Krems"
-    assert stored.required_license_codes == ["BAUMEISTER"]
+    assert stored.required_license_codes == []
     assert stored.reference == "PO-4711"
     assert stored.received_at <= stored.completed_at
     results = list(stored.results.all())
@@ -458,7 +456,6 @@ def test_req_func_050_all_evidence_fields_are_stored_for_an_unknown_request(api,
         ("onHfuList", "FALSE", "", "OEGK"),
         ("inCompanyRegister", "TRUE", "", "Firmenbuch"),
         ("inBusinessLicenseRegister", "TRUE", "", "GISA"),
-        ("hasRequiredLicenses", "FALSE", "", "GISA"),  # BAUMEISTER is not among the (mocked, empty) licenses
     ]
     assert all(r.data_timestamp for r in results)
     assert all(r.details == {"error": "NETWORK_ERROR"} for r in results if r.source == "VIES")
@@ -581,7 +578,7 @@ def test_req_func_041_each_check_creates_a_new_record(api, vies):
     second = post(api, VALID_INPUT).json()["requestId"]
     assert first != second
     assert CheckRequest.objects.count() == 2
-    assert CheckRequestResult.objects.count() == 14  # 7 checks per request: VIES (2), BMF, HFU, Firmenbuch, GISA (2)
+    assert CheckRequestResult.objects.count() == 12  # 6 checks per request: VIES (2), BMF, HFU, Firmenbuch, GISA
 
 
 @pytest.mark.parametrize("data", [{}, {"vatNumber": "ATU1", "companyName": "X"}])
@@ -661,8 +658,7 @@ def test_req_func_051_queryset_update_and_bulk_update_are_blocked(api, vies):
         "FALSE",
         "TRUE",
         "TRUE",
-        "NOT_APPLICABLE",
-    ]  # vatValid, nameMatchesVat, listedAsFakeCompany (no sync), onHfuList, the three register checks
+    ]  # vatValid, nameMatchesVat, listedAsFakeCompany (no sync), onHfuList, the two register checks
 
 
 @pytest.mark.parametrize("model", [CheckRequest, CheckRequestResult])
@@ -718,7 +714,7 @@ def test_req_func_040_advancing_time_creates_no_new_result(api, vies):
 
     assert after == before
     assert CheckRequest.objects.count() == 1
-    assert CheckRequestResult.objects.count() == 7  # VIES (2), BMF, HFU, Firmenbuch, GISA (2)
+    assert CheckRequestResult.objects.count() == 6  # VIES (2), BMF, HFU, Firmenbuch, GISA
     assert vies.call_count == 1
 
 

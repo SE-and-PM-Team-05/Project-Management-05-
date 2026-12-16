@@ -176,6 +176,18 @@ form.filter-form { max-width: none; }
 .site-footer { border-top: 1px solid var(--border); color: var(--muted); font-size: .85rem; padding: 1.5rem 0 2.5rem; }
 
 /* --- Print (reports, results) --- */
+/* "Checking …" message under the check form (SCRUM-100) */
+.check-running { display: flex; gap: .75rem; align-items: center; margin-top: 1rem; }
+.check-running[hidden] { display: none; }
+button:disabled { opacity: .6; cursor: progress; }
+.spinner {
+  flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%;
+  border: 3px solid var(--accent-soft); border-top-color: var(--accent);
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
 @media print {
   .site-header, .no-print, .site-nav { display: none; }
   body { background: #fff; }
