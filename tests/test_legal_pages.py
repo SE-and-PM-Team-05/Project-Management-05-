@@ -91,8 +91,17 @@ def mail_senders():
     return found
 
 
-def test_the_app_sends_only_the_invitation_email():
-    """REQ-COMP-006: emails are transactional only. The app's one email is the invitation; Keycloak sends the
-    verification and password reset emails. A new email has to be added here on purpose, after checking it is
-    transactional."""
-    assert mail_senders() == [("accounts/views.py", "invite_member")]
+# Every place that sends email, and why it is allowed under REQ-COMP-006. Keycloak sends the verification and
+# password reset emails itself.
+ALLOWED_MAIL_SENDERS = {
+    # The invitation to join an organization: the user's own action triggers it.
+    ("accounts/views.py", "invite_member"),
+    # Operational alerts (REQ-OBS-003) to the team's own ALERT_EMAILS, never to customers; no customer data in them.
+    ("monitoring/alerts.py", "notify"),
+}
+
+
+def test_the_app_sends_only_transactional_emails():
+    """REQ-COMP-006, REQ-OBS-003: emails are transactional only: the invitation, and alerts to the team. A new
+    email has to be added to ALLOWED_MAIL_SENDERS on purpose, after checking it is transactional."""
+    assert set(mail_senders()) == ALLOWED_MAIL_SENDERS
