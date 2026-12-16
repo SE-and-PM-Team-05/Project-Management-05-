@@ -1,0 +1,1112 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BizPartnerCheck API",
+    "version": "1.0.0",
+    "description": "Due-diligence checks on business partners of Austrian construction companies (REQ-INT-015). This file is the normative schema; README.md (\"API\") explains each route in prose and docs/api-changelog.md lists changes. Every route except /api/v1/health needs an API token (Authorization: Bearer <token>) or a logged-in web session with the X-CSRFToken header for POST and DELETE (REQ-INT-011). Errors always have the shape of the Error schema."
+  },
+  "servers": [
+    {
+      "url": "https://{service}.onrender.com",
+      "variables": {
+        "service": {
+          "default": "your-service"
+        }
+      }
+    },
+    {
+      "url": "http://localhost:8000"
+    }
+  ],
+  "security": [
+    {
+      "bearerToken": []
+    },
+    {
+      "webSession": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Checks"
+    },
+    {
+      "name": "Tokens"
+    },
+    {
+      "name": "Service"
+    }
+  ],
+  "paths": {
+    "/api/v1/checks": {
+      "post": {
+        "tags": [
+          "Checks"
+        ],
+        "operationId": "createCheck",
+        "summary": "Check a business partner",
+        "description": "Runs every registered check (VIES first, the Firmenbuch after it, BMF and GISA last, HFU alongside) and stores the request and all results as immutable evidence (REQ-FUNC-030…050). A source that fails only makes its own checks UNKNOWN / SOURCE_UNAVAILABLE; the call still answers 200. Needs the Request User role. Counts towards the rate limit of 30 checks per minute per user (REQ-SEC-003).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckInput"
+              },
+              "example": {
+                "vatNumber": "ATU12345678",
+                "companyName": "Muster Bau GmbH",
+                "companyRegisterNumber": "123456a",
+                "reference": "PO-4711"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored check request with all results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckResponse"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string",
+                  "description": "The same content as a printable page, for Accept: text/html"
+                }
+              }
+            },
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer",
+                  "example": 30
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until the current minute ends"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Checks"
+        ],
+        "operationId": "listChecks",
+        "summary": "All stored checks as one report",
+        "description": "Every stored check request of the caller's organization that matches the filters, in one answer without paging (REQ-FUNC-053). Review Users and Org Admins get the organization's checks, Request Users only their own (REQ-FUNC-055); `scope` says which. An unknown parameter or invalid value is 400 INVALID_INPUT with the error under the parameter's name.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "First UTC day of receivedAt, inclusive"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Last UTC day of receivedAt, inclusive"
+          },
+          {
+            "name": "vatNumber",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Part of the VAT number, normalized like the check input"
+          },
+          {
+            "name": "companyName",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Part of the typed name or of a name a source registered, case-insensitive"
+          },
+          {
+            "name": "requestedBy",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Part of the requesting user's name or email address"
+          },
+          {
+            "name": "check",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "vatValid",
+                "nameMatchesVat",
+                "listedAsFakeCompany",
+                "onHfuList",
+                "inCompanyRegister",
+                "inBusinessLicenseRegister"
+              ]
+            },
+            "description": "Only with `result`: that check must have that result"
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ResultValue"
+            },
+            "description": "At least one check (or the one named in `check`) has this result"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "received",
+                "-received",
+                "vat",
+                "-vat",
+                "name",
+                "-name",
+                "user",
+                "-user"
+              ],
+              "default": "-received"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string",
+                  "description": "The same content as a printable page, for Accept: text/html"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/api/v1/checks/{requestId}": {
+      "parameters": [
+        {
+          "name": "requestId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Checks"
+        ],
+        "operationId": "getCheck",
+        "summary": "One stored check",
+        "description": "One stored check request, as stored (REQ-FUNC-054). Review Users and Org Admins read every check of their organization, Request Users only their own. Another organization's check, a colleague's check for a plain Request User and an unknown ID all answer the same 404 (REQ-FUNC-013). Stored checks can't be changed: other methods get 405 with Allow: GET.",
+        "responses": {
+          "200": {
+            "description": "The stored check request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckResponse"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string",
+                  "description": "The same content as a printable page, for Accept: text/html"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/api/v1/tokens": {
+      "get": {
+        "tags": [
+          "Tokens"
+        ],
+        "operationId": "listTokens",
+        "summary": "List API tokens",
+        "description": "The caller's own tokens; for an Org Admin every token of the organization. Newest first, revoked ones included (REQ-FUNC-020…023).",
+        "responses": {
+          "200": {
+            "description": "The tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "tokens"
+                  ],
+                  "properties": {
+                    "tokens": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Token"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Tokens"
+        ],
+        "operationId": "createToken",
+        "summary": "Create an API token",
+        "description": "Only with a web session: a call with a Bearer token gets 403, so a leaked token can't create replacements. The full value is in `token` in this answer only; afterwards only `prefix` (the first 8 characters) is shown (REQ-FUNC-022).",
+        "security": [
+          {
+            "webSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenInput"
+              },
+              "example": {
+                "name": "ERP prod",
+                "expiresAt": "2027-12-31"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new token, with its full value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/api/v1/tokens/{tokenId}": {
+      "parameters": [
+        {
+          "name": "tokenId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "delete": {
+        "tags": [
+          "Tokens"
+        ],
+        "operationId": "revokeToken",
+        "summary": "Revoke an API token",
+        "description": "Final; revoking twice is harmless and a token can revoke itself. Another user's token (unless Org Admin) or another organization's token is 404 (REQ-FUNC-013).",
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "operationId": "health",
+        "summary": "Status of the database and the sources",
+        "security": [],
+        "description": "Public: no token, no login (REQ-INT-011, REQ-OBS-002). The sources are not called; the counts come from the stored checks. Field reference: docs/observability.md.",
+        "responses": {
+          "200": {
+            "description": "ok or degraded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "down: the database can't be reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/openapi.json": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "operationId": "openapi",
+        "summary": "This API description",
+        "description": "Needs a token or login like every endpoint except health (REQ-INT-011, REQ-INT-015).",
+        "responses": {
+          "200": {
+            "description": "This document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API token created on /tokens/ (starts with bpc_). Works only under /api/."
+      },
+      "webSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "sessionid",
+        "description": "A logged-in browser session; POST and DELETE also need the X-CSRFToken header."
+      }
+    },
+    "responses": {
+      "InvalidInput": {
+        "description": "INVALID_INPUT (a field is missing or wrong; `fields` names each) or INVALID_JSON (the body is not JSON). Nothing is run or stored.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "NOT_AUTHENTICATED (no token and not logged in) or INVALID_TOKEN (unknown, revoked or expired token, deactivated owner, or a header that is not `Bearer <token>`)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "PERMISSION_DENIED (the role is missing) or CSRF_FAILED (a session call without X-CSRFToken)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "NOT_FOUND",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "MethodNotAllowed": {
+        "description": "METHOD_NOT_ALLOWED; the Allow header lists the methods",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "RATE_LIMIT_EXCEEDED: more than 30 checks in a minute by this user. Nothing is run or stored.",
+        "headers": {
+          "X-RateLimit-Limit": {
+            "schema": {
+              "type": "integer",
+              "example": 30
+            }
+          },
+          "X-RateLimit-Remaining": {
+            "schema": {
+              "type": "integer"
+            }
+          },
+          "X-RateLimit-Reset": {
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Seconds until the current minute ends"
+          },
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Seconds to wait"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "INTERNAL_ERROR: unexpected error on our side; nothing is stored",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "INVALID_INPUT",
+                  "INVALID_JSON",
+                  "NOT_AUTHENTICATED",
+                  "INVALID_TOKEN",
+                  "PERMISSION_DENIED",
+                  "CSRF_FAILED",
+                  "NOT_FOUND",
+                  "METHOD_NOT_ALLOWED",
+                  "RATE_LIMIT_EXCEEDED",
+                  "INTERNAL_ERROR"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "In the user's language (English or German)"
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "description": "Only for INVALID_INPUT: the messages per field or parameter"
+              }
+            }
+          }
+        },
+        "example": {
+          "error": {
+            "code": "INVALID_INPUT",
+            "message": "Please correct the marked fields.",
+            "fields": {
+              "vatNumber": [
+                "This field is required."
+              ]
+            }
+          }
+        }
+      },
+      "CheckInput": {
+        "type": "object",
+        "required": [
+          "vatNumber"
+        ],
+        "properties": {
+          "vatNumber": {
+            "type": "string",
+            "maxLength": 30,
+            "description": "Any EU VAT number with its country prefix (Greece: EL). Spaces, dots and dashes are removed and letters upper-cased."
+          },
+          "companyName": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "If given, compared with the name registered in VIES; otherwise nameMatchesVat is NOT_APPLICABLE."
+          },
+          "companyRegisterNumber": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Austrian FN: up to 6 digits and a check letter, e.g. 123456a; spaces and an FN prefix are allowed; leading zeros don't count."
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Your own reference, echoed back"
+          }
+        },
+        "additionalProperties": true,
+        "description": "Unknown fields are ignored (e.g. requiredLicenseCodes, removed in SCRUM-100)."
+      },
+      "ResultValue": {
+        "type": "string",
+        "enum": [
+          "TRUE",
+          "FALSE",
+          "UNKNOWN",
+          "NOT_APPLICABLE"
+        ],
+        "description": "UNKNOWN is never a pass or a fail (SRS 3.2.4)."
+      },
+      "CheckResult": {
+        "type": "object",
+        "required": [
+          "check",
+          "result",
+          "source"
+        ],
+        "properties": {
+          "check": {
+            "type": "string",
+            "description": "One of the checks below; requests stored before SCRUM-100 can also have hasRequiredLicenses.",
+            "examples": [
+              "vatValid",
+              "nameMatchesVat",
+              "listedAsFakeCompany",
+              "onHfuList",
+              "inCompanyRegister",
+              "inBusinessLicenseRegister"
+            ]
+          },
+          "result": {
+            "$ref": "#/components/schemas/ResultValue"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "SOURCE_UNAVAILABLE",
+              "AMBIGUOUS_MATCH",
+              "NO_DETAILS_FOUND"
+            ],
+            "description": "Only with UNKNOWN"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "VIES",
+              "BMF",
+              "OEGK",
+              "Firmenbuch",
+              "GISA"
+            ]
+          },
+          "dataTimestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the source answered, or for a list source the sync the result is based on; left out for NOT_APPLICABLE"
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "List sources only: the synced list is older than 48 h (REQ-FUNC-073)"
+          },
+          "details": {
+            "type": "object",
+            "description": "Per check; keys in docs/sources/*.md and docs/sources/register-result-details.md. For SOURCE_UNAVAILABLE only `error`, a short code such as TIMEOUT."
+          }
+        }
+      },
+      "CheckResponse": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "receivedAt",
+          "completedAt",
+          "organization",
+          "requestedBy",
+          "partner",
+          "checks",
+          "disclaimer"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC, ISO 8601 with Z"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC, ISO 8601 with Z"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "object",
+            "required": [
+              "user",
+              "channel"
+            ],
+            "properties": {
+              "user": {
+                "type": "string"
+              },
+              "channel": {
+                "type": "string",
+                "enum": [
+                  "api",
+                  "web"
+                ]
+              },
+              "tokenName": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The token's name, never its value; null for a web session"
+              }
+            }
+          },
+          "partner": {
+            "type": "object",
+            "required": [
+              "vatNumber"
+            ],
+            "properties": {
+              "companyName": {
+                "type": "string"
+              },
+              "vatNumber": {
+                "type": "string"
+              },
+              "companyRegisterNumber": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "requiredLicenseCodes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Only in requests stored before SCRUM-100"
+              }
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckResult"
+            },
+            "description": "One entry per registered check, in registry order"
+          },
+          "allChecksPassed": {
+            "type": "boolean",
+            "description": "Non-binding summary stored with the request (REQ-FUNC-047); missing on requests stored before SCRUM-90"
+          },
+          "disclaimer": {
+            "type": "string"
+          }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "required": [
+          "generatedAt",
+          "organization",
+          "scope",
+          "filters",
+          "sort",
+          "count",
+          "requests",
+          "disclaimer"
+        ],
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC, ISO 8601 with Z"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "organization",
+              "own"
+            ]
+          },
+          "filters": {
+            "type": "object",
+            "description": "The filters that were applied, normalized"
+          },
+          "sort": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckResponse"
+            }
+          },
+          "disclaimer": {
+            "type": "string"
+          }
+        }
+      },
+      "Token": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "owner",
+          "createdAt",
+          "active"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The first 8 characters, e.g. bpc_q3V9"
+          },
+          "owner": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "email": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC, ISO 8601 with Z"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NewToken": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Token"
+          },
+          {
+            "type": "object",
+            "required": [
+              "token"
+            ],
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "The full value; shown only in this answer"
+              }
+            }
+          }
+        ]
+      },
+      "TokenInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "userId": {
+            "type": "integer",
+            "description": "Org Admin only: create the token for this member"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "A date (end of that day, Vienna time) or an ISO 8601 date and time; in the future and in 2100 or earlier. Without it the token never expires."
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "status",
+          "checkedAt",
+          "database",
+          "sources"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded",
+              "down"
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC, ISO 8601 with Z"
+          },
+          "database": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "down"
+                ]
+              },
+              "responseTimeMs": {
+                "type": "integer"
+              },
+              "error": {
+                "type": "string"
+              }
+            }
+          },
+          "sources": {
+            "type": "array",
+            "description": "Empty when the database is down",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "failing",
+                    "not_configured",
+                    "no_data",
+                    "stale"
+                  ]
+                },
+                "lastCallAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "last24h": {
+                  "type": "object",
+                  "properties": {
+                    "calls": {
+                      "type": "integer"
+                    },
+                    "successes": {
+                      "type": "integer"
+                    },
+                    "timeouts": {
+                      "type": "integer"
+                    },
+                    "errors": {
+                      "type": "integer"
+                    },
+                    "notConfigured": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "sync": {
+                  "type": "object",
+                  "description": "List sources only: the sync log (REQ-FUNC-072)"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

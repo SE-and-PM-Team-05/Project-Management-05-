@@ -310,6 +310,10 @@ A push to `main` deploys only after CI is green: the `deploy` job in `.github/wo
 
 All endpoints live under `/api/v1/` and answer in JSON. Times are UTC in ISO 8601.
 
+- **Full description:** [docs/openapi.json](docs/openapi.json) (OpenAPI 3.1, REQ-INT-015), also served at `GET /api/v1/openapi.json` with a token or login. It can be opened in any OpenAPI viewer, e.g. pasted into editor.swagger.io. `tests/test_openapi.py` fails when a route under `/api/` is missing from it, so add a new route there in the same pull request.
+- **Changes:** [docs/api-changelog.md](docs/api-changelog.md) (semantic versioning, REQ-CM-002).
+- **Data sources:** one integration note per source in [docs/sources/](docs/sources/) (owner, fields, access, error cases, terms of use; REQ-INT-016): [VIES](docs/sources/vies.md), [BMF](docs/sources/bmf.md), [HFU](docs/sources/hfu.md), [Firmenbuch](docs/sources/firmenbuch.md), [GISA](docs/sources/gisa.md).
+
 ### Authentication
 
 Every endpoint needs an API token or a logged-in web session (REQ-INT-011).

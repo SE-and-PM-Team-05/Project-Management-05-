@@ -21,6 +21,10 @@ Customer decision at the Sprint 3 review, 03.12.2026 (SCRUM-100, SRS v2.16):
   UNKNOWN / NO_DETAILS_FOUND with the licenses listed from GISA's search answer, as before for more than 5
   licenses; smaller companies with more than 5 licenses now get TRUE or FALSE.
 
+### Added
+
+- `GET /api/v1/openapi.json`: this API's OpenAPI 3.1 description (SCRUM-47). Needs a token or login.
+
 ### Removed
 
 - The `hasRequiredLicenses` check is no longer in the response (REQ-FUNC-037 → W). Read the license list of
