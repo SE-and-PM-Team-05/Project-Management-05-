@@ -7,7 +7,7 @@ from dataclasses import replace
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.http import Http404, HttpResponseForbidden, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.middleware.csrf import CsrfViewMiddleware
 from django.shortcuts import redirect, render
 from django.utils.cache import patch_vary_headers
@@ -17,6 +17,7 @@ from django.views.decorators.csrf import csrf_exempt
 
 from accounts.rate_limit import count_check
 
+from .deletion import deletable_check_requests, delete_check_requests
 from .forms import parse_check_input
 from .listing import visible_check_requests
 from .models import CheckRequest, CheckRequestResult
@@ -205,6 +206,8 @@ def check_detail(request, request_id):
         requester_email=requester.email if requester else None,
         requester_deleted=requester is None,
         back_to_list=user.can_view_check_requests,
+        # Org Admins get the delete button (REQ-FUNC-060); it leads to the confirmation page first.
+        can_delete=deletable_check_requests(user) is not None,
     )
 
 
@@ -222,7 +225,7 @@ def find_visible_request(user, request_id):
     )
 
 
-# GET changes nothing, so no CSRF check is needed; other methods are refused before anything else.
+# GET changes nothing, so no CSRF check is needed; DELETE checks CSRF itself for session calls, after authentication.
 @csrf_exempt
 def api_check_detail(request, request_id):
     """GET /api/v1/checks/{id}: one stored request in the shape of the POST response (SRS 3.3, REQ-FUNC-055).
@@ -232,14 +235,16 @@ def api_check_detail(request, request_id):
     Accept: text/html (REQ-FUNC-046).
     """
     try:
-        if request.method != "GET":
-            # Deleting a request (REQ-FUNC-060) is a later ticket; stored results are never changed (REQ-FUNC-051).
-            response = api_error(405, "METHOD_NOT_ALLOWED", _("Use GET to read a stored check."))
-            response["Allow"] = "GET"
+        if request.method not in ("GET", "DELETE"):
+            # Stored results are never changed, only deleted as a whole (REQ-FUNC-051).
+            response = api_error(405, "METHOD_NOT_ALLOWED", _("Use GET to read a stored check or DELETE to delete it."))
+            response["Allow"] = "GET, DELETE"
             return response
         user = request.user
         if not user.is_authenticated:
             return api_error(401, "NOT_AUTHENTICATED", _("Log in to use the API."))
+        if request.method == "DELETE":
+            return api_delete_check(request, request_id)
         check_request = find_visible_request(user, request_id)
         if check_request is False:
             return api_error(
@@ -260,6 +265,25 @@ def api_check_detail(request, request_id):
     except Exception:
         logger.exception("Reading a stored check failed")
         return api_error(500, "INTERNAL_ERROR", _("Something went wrong on our side. Please try again later."))
+
+
+def api_delete_check(request, request_id):
+    """DELETE /api/v1/checks/{id}: delete one stored request completely (SRS 3.1.3, REQ-FUNC-060, REQ-COMP-002).
+
+    Org Admins only (SRS Appendix A); the call itself is the confirmation. Another organization's request, or one
+    already deleted, answers 404 (REQ-FUNC-013). Success is 204 without a body; afterwards GET answers 404.
+    """
+    user = request.user
+    requests = deletable_check_requests(user)
+    if requests is None:
+        return api_error(403, "PERMISSION_DENIED", _("Only Org Admins can delete checks."))
+    if getattr(request, "api_token", None) is None and csrf_failure(request):
+        return api_error(403, "CSRF_FAILED", _("Send the CSRF token in the X-CSRFToken header."))
+    if not delete_check_requests(user, requests.filter(pk=request_id)):
+        return api_error(
+            404, "NOT_FOUND", _("No check with this ID that you can see. Check the ID in the list of checks.")
+        )
+    return HttpResponse(status=204)
 
 
 def store_check_request(user, partner, reference, checks, received_at, channel, token=None):

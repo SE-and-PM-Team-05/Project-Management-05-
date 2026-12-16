@@ -200,7 +200,13 @@ def check_list(request):
         # The report rejects unknown sort keys, so its links carry the order really applied; no sort stays none.
         "report_sort": sort if request.GET.get("sort") else None,
         "own_only": not user.can_view_organization_requests,
+        # Org Admins can delete a selection or a date range (REQ-FUNC-060, SCRUM-103).
+        "can_delete": user.is_org_admin,
     }
+    if context["can_delete"]:
+        from .deletion import DateRangeForm  # deletion imports this module
+
+        context["delete_form"] = DateRangeForm()
     if page is not None and not page.paginator.count:
         # Tells "nothing checked yet" apart from "no match"; only asked when the filtered list is empty.
         context["has_any_request"] = organization_requests.exists()

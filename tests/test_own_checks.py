@@ -227,13 +227,16 @@ def test_api_detail_needs_authentication_and_a_role(client, organization, checks
 
 
 def test_api_detail_cannot_change_or_delete_a_check(client, anna, checks):
-    """REQ-FUNC-051, REQ-INT-012: the stored request can only be read; other methods answer 405 JSON."""
-    for method in ("put", "patch", "delete", "post"):
+    """REQ-FUNC-051, REQ-INT-012: the stored request can only be read or, by an Org Admin, deleted (SCRUM-103);
+    changing methods answer 405 JSON, and a Request User's DELETE answers 403."""
+    for method in ("put", "patch", "post"):
         response = getattr(client, method)(
             detail(checks["anna_new"]), {"companyName": "Changed"}, content_type="application/json", **bearer(anna)
         )
         assert response.status_code == 405, method
-        assert response["Allow"] == "GET"
+        assert response["Allow"] == "GET, DELETE"
         assert response.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
+    response = client.delete(detail(checks["anna_new"]), **bearer(anna))
+    assert response.status_code == 403
     checks["anna_new"].refresh_from_db()
     assert checks["anna_new"].company_name == "Anna Neu GmbH"
