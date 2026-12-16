@@ -4,6 +4,7 @@ from django.urls import include, path
 from django.views.generic import TemplateView
 
 from audit.views import audit_log
+from checks.deletion import delete_checks
 from checks.listing import check_list
 from checks.report import check_report
 from checks.views import check_detail, check_form
@@ -30,6 +31,7 @@ urlpatterns = [
     path("checks/", check_list, name="check_list"),
     path("checks/new", check_form, name="check_form"),
     path("checks/report", check_report, name="check_report"),
+    path("checks/delete", delete_checks, name="delete_checks"),
     path("checks/<uuid:request_id>/", check_detail, name="check_detail"),
     path("api/v1/health", health, name="api_health"),
     path("audit/", audit_log, name="audit_log"),

@@ -1083,6 +1083,97 @@ msgid "No entries match these filters."
 msgstr "Keine Einträge passen zu diesen Filtern."
 
 
+#: checks/deletion.py
+msgid "Enter a start date, an end date or both."
+msgstr "Geben Sie ein Start- oder Enddatum oder beides ein."
+
+#: checks/deletion.py checks/views.py
+msgid "Only Org Admins can delete checks."
+msgstr "Nur Org Admins können Prüfungen löschen."
+
+#: checks/deletion.py
+msgid "%(count)d check deleted."
+msgid_plural "%(count)d checks deleted."
+msgstr[0] "%(count)d Prüfung gelöscht."
+msgstr[1] "%(count)d Prüfungen gelöscht."
+
+#: checks/views.py
+msgid "Use GET to read a stored check or DELETE to delete it."
+msgstr "Verwenden Sie GET, um eine gespeicherte Prüfung zu lesen, oder DELETE, um sie zu löschen."
+
+#: templates/checks/check_list.html
+msgid "Select"
+msgstr "Auswählen"
+
+#: templates/checks/check_list.html
+msgid "Select check %(id)s"
+msgstr "Prüfung %(id)s auswählen"
+
+#: templates/checks/check_list.html
+msgid "Delete selected checks"
+msgstr "Ausgewählte Prüfungen löschen"
+
+#: templates/checks/check_list.html
+msgid "Delete old checks"
+msgstr "Alte Prüfungen löschen"
+
+#: templates/checks/check_list.html
+msgid "Deletes every check of your organization received in this date range, with all its results. The next page shows how many and asks for confirmation."
+msgstr "Löscht jede Prüfung Ihrer Organisation, die in diesem Zeitraum eingegangen ist, mit allen Ergebnissen. Die nächste Seite zeigt, wie viele es sind, und fragt nach einer Bestätigung."
+
+#: templates/checks/check_list.html
+msgid "Delete checks in this range"
+msgstr "Prüfungen in diesem Zeitraum löschen"
+
+#: templates/checks/delete_confirm.html
+msgid "Delete checks"
+msgstr "Prüfungen löschen"
+
+#: templates/checks/delete_confirm.html
+msgid "Go back to the checks and correct the dates."
+msgstr "Gehen Sie zurück zu den Prüfungen und korrigieren Sie die Daten."
+
+#: templates/checks/delete_confirm.html
+msgid "No checks were received in this date range, so there is nothing to delete."
+msgstr "In diesem Zeitraum sind keine Prüfungen eingegangen, es gibt also nichts zu löschen."
+
+#: templates/checks/delete_confirm.html
+msgid "You are about to delete %(count)s check, received on %(first)s (UTC)."
+msgid_plural "You are about to delete %(count)s checks, received from %(first)s to %(last)s (UTC)."
+msgstr[0] "Sie sind dabei, %(count)s Prüfung zu löschen, eingegangen am %(first)s (UTC)."
+msgstr[1] "Sie sind dabei, %(count)s Prüfungen zu löschen, eingegangen von %(first)s bis %(last)s (UTC)."
+
+#: templates/checks/delete_confirm.html
+msgid "The checks and all their results are deleted completely and cannot be restored. The audit log keeps only who deleted how many checks and when."
+msgstr "Die Prüfungen und alle ihre Ergebnisse werden vollständig gelöscht und können nicht wiederhergestellt werden. Das Audit-Protokoll behält nur, wer wann wie viele Prüfungen gelöscht hat."
+
+#: templates/checks/delete_confirm.html
+#, python-format
+msgid "… and %(more)s more."
+msgstr "… und %(more)s weitere."
+
+#: templates/checks/delete_confirm.html
+msgid "Delete %(count)s check"
+msgid_plural "Delete %(count)s checks"
+msgstr[0] "%(count)s Prüfung löschen"
+msgstr[1] "%(count)s Prüfungen löschen"
+
+#: templates/checks/delete_confirm.html
+msgid "Cancel"
+msgstr "Abbrechen"
+
+#: templates/checks/result.html
+msgid "Delete this check"
+msgstr "Diese Prüfung löschen"
+
+#: templates/checks/delete_confirm.html
+msgid "The checks changed since you opened this page. Nothing was deleted."
+msgstr "Die Prüfungen haben sich geändert, seit Sie diese Seite geöffnet haben. Es wurde nichts gelöscht."
+
+#: templates/checks/delete_confirm.html
+msgid "The number of checks changed since you opened this page, so nothing was deleted. Check the new numbers below and confirm again."
+msgstr "Die Anzahl der Prüfungen hat sich geändert, seit Sie diese Seite geöffnet haben, daher wurde nichts gelöscht. Prüfen Sie die neuen Zahlen unten und bestätigen Sie erneut."
+
 
 #: templates/base.html templates/500.html templates/admin/base_site.html templates/legal/privacy.html templates/legal/impressum.html
 msgid "Privacy notice"

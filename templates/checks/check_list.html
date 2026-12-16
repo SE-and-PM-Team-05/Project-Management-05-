@@ -42,6 +42,7 @@ be is open with the Product Owner.
   <div class="table-scroll"><table>
     <thead>
       <tr>
+        {% if can_delete %}<th><span class="visually-hidden">{% translate "Select" %}</span></th>{% endif %}
         {% for header in headers %}
           <th><a href="{% querystring sort=header.sort page=None %}">{{ header.label }}</a> {{ header.arrow }}</th>
         {% endfor %}
@@ -53,6 +54,7 @@ be is open with the Product Owner.
     <tbody>
       {% for check_request in page %}
         <tr>
+          {% if can_delete %}<td><input type="checkbox" name="ids" value="{{ check_request.id }}" form="delete-selected" aria-label="{% blocktranslate with id=check_request.id %}Select check {{ id }}{% endblocktranslate %}"></td>{% endif %}
           <td>{{ check_request.received_at|utc|date:"Y-m-d H:i:s" }}</td>
           <td>{{ check_request.vat_number }}</td>
           <td>{{ check_request.company_name|default:"–" }}</td>
@@ -68,10 +70,18 @@ be is open with the Product Owner.
           <td><a href="{% url 'check_detail' check_request.id %}"><code>{{ check_request.id }}</code></a></td>
         </tr>
       {% empty %}
-        <tr><td colspan="7">{% if has_any_request %}{% translate "No checks match these filters." %}{% else %}{% if own_only %}{% translate "You haven't started any checks yet." %}{% else %}{% translate "Your organization has no checks yet." %}{% endif %}{% endif %}</td></tr>
+        <tr><td colspan="{% if can_delete %}8{% else %}7{% endif %}">{% if has_any_request %}{% translate "No checks match these filters." %}{% else %}{% if own_only %}{% translate "You haven't started any checks yet." %}{% else %}{% translate "Your organization has no checks yet." %}{% endif %}{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table></div>
+
+  {% if can_delete and page.paginator.count %}
+    {# REQ-FUNC-060 (SCRUM-103): the boxes above belong to this form; the next page asks for confirmation. #}
+    <form method="post" action="{% url 'delete_checks' %}" id="delete-selected" class="button-row">
+      {% csrf_token %}
+      <button type="submit" class="button-danger">{% translate "Delete selected checks" %}</button>
+    </form>
+  {% endif %}
 
   {% if page.has_other_pages %}
     <nav class="pages">
@@ -80,5 +90,19 @@ be is open with the Product Owner.
       {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">{% translate "Next" %}</a>{% endif %}
     </nav>
   {% endif %}
+{% endif %}
+
+{% if can_delete %}
+  <h2>{% translate "Delete old checks" %}</h2>
+  <p>{% translate "Deletes every check of your organization received in this date range, with all its results. The next page shows how many and asks for confirmation." %}</p>
+  <form method="post" action="{% url 'delete_checks' %}" class="filter-form">
+    {% csrf_token %}
+    <div class="filters">
+      {% for field in delete_form %}
+        <div>{{ field.label_tag }} {{ field }}</div>
+      {% endfor %}
+    </div>
+    <button type="submit" class="button-danger">{% translate "Delete checks in this range" %}</button>
+  </form>
 {% endif %}
 {% endblock %}
