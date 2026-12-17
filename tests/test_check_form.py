@@ -118,3 +118,17 @@ def test_user_without_request_role_gets_403(client, db, vies):
     assert client.get(FORM_URL).status_code == 403
     assert client.post(FORM_URL, VALID_INPUT).status_code == 403
     assert not CheckRequest.objects.exists()
+
+
+def test_optional_fields_are_marked(client, db):
+    """REQ-FUNC-030, REQ-INT-004: every field except the VAT number carries a star, a legend explains it,
+    and screen readers hear "(optional)" instead of the star (SCRUM-106)."""
+    login(client, is_request_user=True)
+    page = client.get(FORM_URL).content.decode()
+    assert "Fields marked with * are optional." in page
+    assert page.count('class="optional" aria-hidden="true">*</span>') == 4
+    assert page.count('class="visually-hidden"> (optional)</span>') == 4
+    vat_label = page.split('<label for="vatNumber">')[1].split("</label>")[0]
+    assert "optional" not in vat_label
+    german = client.get(FORM_URL, HTTP_ACCEPT_LANGUAGE="de").content.decode()
+    assert "Mit * markierte Felder sind optional." in german
