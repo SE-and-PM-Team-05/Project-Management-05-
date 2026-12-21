@@ -568,8 +568,8 @@ msgid "Address"
 msgstr "Adresse"
 
 #: templates/checks/check_form.html
-msgid "Austrian partners only, e.g. 123456a"
-msgstr "Nur österreichische Partner, z. B. 123456a"
+msgid "Austrian partners only, e.g. 123456a. Makes the company register and business license checks faster and more reliable."
+msgstr "Nur österreichische Partner, z. B. 123456a. Macht die Prüfungen im Firmenbuch und im Gewerberegister schneller und zuverlässiger."
 
 #: templates/checks/check_form.html
 msgid "Check a business partner"
@@ -596,8 +596,8 @@ msgid "Nothing was checked."
 msgstr "Es wurde nichts geprüft."
 
 #: templates/checks/check_form.html
-msgid "Only the VAT number is required; the other fields are optional."
-msgstr "Nur die UID-Nummer ist erforderlich; die anderen Felder sind optional."
+msgid "Only the VAT number is required. Fields marked with * are optional."
+msgstr "Nur die UID-Nummer ist erforderlich. Mit * markierte Felder sind optional."
 
 #: templates/checks/check_form.html
 msgid "Please correct the fields marked below. Nothing was checked."
@@ -1322,3 +1322,7 @@ msgstr "BizPartnerCheck ist ein studentisches Projekt der Lehrveranstaltung Prac
 #: templates/legal/impressum.html
 msgid "Basic direction (§ 25 (4) MedienG): information about the service and how to use it."
 msgstr "Grundlegende Richtung (§ 25 Abs. 4 MedienG): Information über den Dienst und seine Nutzung."
+
+#: templates/checks/check_form.html
+msgid "(optional)"
+msgstr "(optional)"
