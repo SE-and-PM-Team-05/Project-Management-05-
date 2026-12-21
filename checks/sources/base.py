@@ -47,9 +47,11 @@ class SourceAdapter:
 
     # Helpers, so every adapter reports results the same way.
 
-    def result(self, check, value, data_timestamp, reason=None, details=None):
-        """A CheckResult of this source."""
-        return CheckResult(check, value, self.source, data_timestamp, reason=reason, details=details or {})
+    def result(self, check, value, data_timestamp, reason=None, details=None, people=()):
+        """A CheckResult of this source; `people` are the Person entries behind the partner (REQ-FUNC-080)."""
+        return CheckResult(
+            check, value, self.source, data_timestamp, reason=reason, details=details or {}, people=tuple(people)
+        )
 
     def unknown(self, check, reason, data_timestamp=None, details=None):
         """UNKNOWN for one check, with a reason such as NO_DETAILS_FOUND."""

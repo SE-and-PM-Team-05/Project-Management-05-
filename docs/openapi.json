@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "BizPartnerCheck API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Due-diligence checks on business partners of Austrian construction companies (REQ-INT-015). This file is the normative schema; README.md (\"API\") explains each route in prose and docs/api-changelog.md lists changes. Every route except /api/v1/health needs an API token (Authorization: Bearer <token>) or a logged-in web session with the X-CSRFToken header for POST and DELETE (REQ-INT-011). Errors always have the shape of the Error schema."
   },
   "servers": [
@@ -756,6 +756,95 @@
           }
         }
       },
+      "Finding": {
+        "type": "object",
+        "description": "A person behind the partner who is also linked to a company on the BMF list of sham companies (REQ-FUNC-080). Matched by name only: a person decides whether it is the same person.",
+        "required": [
+          "finding",
+          "person",
+          "role",
+          "roleSource",
+          "evidence"
+        ],
+        "properties": {
+          "finding": {
+            "type": "string",
+            "enum": [
+              "personLinkedToFakeCompany"
+            ]
+          },
+          "person": {
+            "type": "string",
+            "description": "The name as the partner's register writes it"
+          },
+          "role": {
+            "type": "string",
+            "description": "The person's role at the partner, in the register's words, e.g. \"Geschäftsführer/in\""
+          },
+          "roleSource": {
+            "type": "string",
+            "enum": [
+              "Firmenbuch",
+              "GISA"
+            ]
+          },
+          "evidence": {
+            "type": "object",
+            "required": [
+              "listedCompany",
+              "linkedAs",
+              "linkSource",
+              "matchedBy",
+              "dataTimestamp"
+            ],
+            "properties": {
+              "listedCompany": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "vatNumber": {
+                    "type": "string"
+                  },
+                  "companyRegisterNumber": {
+                    "type": "string"
+                  },
+                  "dateListed": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              },
+              "linkedAs": {
+                "type": "string",
+                "description": "The person's role at the listed company (Firmenbuch), or \"listedPerson\" when the BMF list names the person"
+              },
+              "linkSource": {
+                "type": "string",
+                "enum": [
+                  "Firmenbuch",
+                  "BMF"
+                ]
+              },
+              "matchedBy": {
+                "type": "string",
+                "enum": [
+                  "name"
+                ]
+              },
+              "dataTimestamp": {
+                "type": "string",
+                "format": "date-time",
+                "description": "End of the sync the link comes from, UTC"
+              }
+            }
+          }
+        }
+      },
       "CheckResponse": {
         "type": "object",
         "required": [
@@ -848,6 +937,13 @@
               "$ref": "#/components/schemas/CheckResult"
             },
             "description": "One entry per registered check, in registry order"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "description": "Person-based risk findings (REQ-FUNC-080, REQ-FUNC-082): separate from the checks, never a score, and never part of allChecksPassed. An empty list means none were found; missing on requests stored before SCRUM-39."
           },
           "allChecksPassed": {
             "type": "boolean",

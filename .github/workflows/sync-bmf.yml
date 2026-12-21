@@ -1,6 +1,7 @@
 name: Daily BMF sync
 
-# Imports the BMF list of sham companies once a day (REQ-FUNC-070) straight into the production database,
+# Imports the BMF list of sham companies once a day (REQ-FUNC-070) straight into the production database, then
+# the people of the listed companies from the Firmenbuch for the person-based risk findings (REQ-FUNC-080),
 # like `create_superadmin` in README.md: Render's free plan has no shell or scheduler, and this way the
 # sleeping web service doesn't need to wake up. A failed import turns the run red and keeps the last good
 # copy (REQ-FUNC-073); every run, red or green, writes one sync log row (REQ-FUNC-072).
@@ -25,7 +26,8 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The people sync reads about 1,100 Firmenbuch extracts, 5 at a time.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -55,3 +57,25 @@ jobs:
             exit 1
           fi
           python manage.py sync_bmf
+      - name: Import the people of the listed companies
+        # Also after a failed BMF import: it then reads the people of the last good copy of the list.
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DJANGO_SECRET_KEY: sync-job-only-not-a-secret-serves-no-web-requests-0123456789
+          KEYCLOAK_CLIENT_SECRET: sync-job-only-not-a-secret
+          # The operator's JustizOnline key (C8). Without it the run fails with NOT_CONFIGURED and the findings
+          # only use the listed persons of the BMF list.
+          FIRMENBUCH_API_KEY: ${{ secrets.FIRMENBUCH_API_KEY }}
+          ALERT_EMAILS: ${{ secrets.ALERT_EMAILS }}
+          EMAIL_HOST: smtp-relay.brevo.com
+          EMAIL_PORT: "2525"
+          EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
+          EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
+          DEFAULT_FROM_EMAIL: ${{ secrets.DEFAULT_FROM_EMAIL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::The DATABASE_URL secret is not set, so no sync ran. See 'Daily BMF sync' in README.md."
+            exit 1
+          fi
+          python manage.py sync_listed_people

@@ -50,6 +50,11 @@ already deregistered, so a partner can fail `vatValid` and be `listedAsFakeCompa
 dates of listing) and do not store dates of birth unless a requirement needs them, e.g. the person-based risk check
 (REQ-FUNC-080).
 
+The person-based risk findings (SCRUM-39) don't need the date: the import only notes that an entry has one
+(`FakeCompany.is_person`, a listed person such as a sole trader), and the findings compare that entry's name with
+the people behind a partner. The date itself is still never stored. The people behind the listed **companies** come
+from their Firmenbuch extracts (`sync_listed_people`, docs/sources/firmenbuch.md).
+
 ## Parsing notes
 
 - The `description` is HTML inside XML; fields are read with regular expressions, so a change to BMF's markup can

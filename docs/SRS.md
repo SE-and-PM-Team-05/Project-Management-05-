@@ -1,7 +1,7 @@
 # Software Requirements Specification
 ## For BizPartnerCheck
 
-Version 2.18 (combined team version)  
+Version 2.19 (combined team version)  
 Prepared by Luka Herceg, Elias Hoffstadt, WŚ and Tony  
 Practical Projects 2026/27  
 2026-10-22
@@ -39,6 +39,7 @@ Practical Projects 2026/27
 | Luka Herceg | 2026-12-03 | Customer decisions at the Sprint 3 review: (1) GISA lists every license of the partner and the user judges whether they fit, so the automatic check of required license codes is dropped (FUNC-037 M → W, `hasRequiredLicenses` and the `requiredLicenseCodes` input removed; OD-03 closed); (2) checks started in the web form have no time limit, so GISA can read every license of a large builder, and the form shows a loading indicator; (3) API clients may run a check asynchronously and fetch the result later. Impact: scope table in 1.2, product functions, BO-1, FUNC-030, 036, 037, 038, 042, new FUNC-043 (S), INT-012 (202), INT-013, PERF-001, REL-003, UC-04, check table in 3.2.4, 2.8 (Sprint 4 row, which also reworks FUNC-039 for SCRUM-96), Appendix B, OD-03, traceability matrix (SCRUM-100, SCRUM-102) | 2.16 |
 | Antonia Cheriambanattu | 2026-12-05 | FUNC-036, FUNC-039, INT-013: GISA is part of the check chain (SCRUM-96): VIES runs first, the Firmenbuch after VIES, BMF and GISA after VIES and the Firmenbuch, HFU in parallel. Without a given FN, GISA searches by the FN the Firmenbuch found, else by name. Each source keeps its own 8 s budget from its start; a source that fails or runs out of time holds up no other. So a synchronous API request with every source failing completes within 24 s instead of 17 s (VIES, Firmenbuch and GISA 8 s each, one after the other); agreed in the review of SCRUM-96, the 10 s p95 of PERF-001 for the normal case is unchanged. Impact: `checks/runner.py`, adapters declare `depends_on` and `pass_on` | 2.17 |
 | Maryam Salem | 2026-12-16 | Appendix H added: an ER diagram of the database, generated from the models, so reviewers and new team members see how the data is structured without reading the code; it replaces the early data model of the first draft, which predated the code. Informative only, no requirement changed. Impact: Appendix H, README "Data model", Definition of Done (SCRUM-74) | 2.18 |
+| Elias Hoffstadt | 2026-12-21 | Person-based risk findings built (SCRUM-39): Appendix H regenerated with the new table `ListedCompanyPerson` (people of the listed companies from the Firmenbuch, synced daily), `FakeCompany.is_person` and `CheckRequest.findings`; verification row of the risk checks points to the tests. No requirement changed. Impact: 4 (risk checks row), Appendix H | 2.19 |
 
 ## 1. Introduction
 BizPartnerCheck is a multi-tenant web service that runs the due-diligence checks a construction company must perform on a prospective business partner in one request, and stores the result as evidence. Section 1 states purpose, scope and process; Section 2 describes the business case, stakeholders, use cases and constraints; Section 3 lists the verifiable requirements; Section 4 explains how they are verified; Section 5 holds supporting material.
@@ -538,7 +539,7 @@ Every requirement is verified by the method in its V column. Each requirement RE
 | Registration, users, tenants, tokens | REQ-FUNC-001…024 | T | tests/e2e/registration, tests/integration/authz, tokens | Planned |
 | Partner check, response, evidence, review | REQ-FUNC-030…055 | T, D | tests/integration/checks + source stubs, tests/e2e/review | Planned |
 | Housekeeping, audit, synchronization | REQ-FUNC-060…074 | T, D, I | tests/integration/audit, sync | Planned |
-| Risk checks | REQ-FUNC-080…082 | T, I | tests/integration/risk | Optional (R3) |
+| Risk checks | REQ-FUNC-080…082 | T, I | tests/test_person_findings.py (FUNC-080, 082); FUNC-081 open | FUNC-080, 082 implemented (SCRUM-39); FUNC-081 optional (R3) |
 | Quality of service | REQ-PERF, SEC, REL, AVAIL, OBS | T, A, D | tests/load, security, faults; OWASP checklist; uptime and restore reports | Planned |
 | Compliance and design | REQ-COMP, INST … CM | I, D, A | data inventory, CI configuration, POC notes | Planned |
 
@@ -751,6 +752,7 @@ erDiagram
         timestamp received_at
         timestamp completed_at
         bool all_checks_passed
+        json findings
     }
     CheckRequestResult {
         bigint id PK "immutable evidence"
@@ -771,6 +773,14 @@ erDiagram
         varchar vat_number
         text address
         date date_listed
+        bool is_person
+    }
+    ListedCompanyPerson {
+        bigint id PK
+        varchar company_register_number
+        varchar name
+        varchar normalized_name
+        varchar role
     }
     SyncLog {
         bigint id PK

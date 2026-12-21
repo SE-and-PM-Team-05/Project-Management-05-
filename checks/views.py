@@ -18,6 +18,7 @@ from django.views.decorators.csrf import csrf_exempt
 from accounts.rate_limit import count_check
 
 from .deletion import deletable_check_requests, delete_check_requests
+from .findings import person_findings
 from .forms import parse_check_input
 from .listing import visible_check_requests
 from .models import CheckRequest, CheckRequestResult
@@ -127,7 +128,9 @@ def run_and_store(user, partner, reference, received_at, channel, token=None):
     # The web form has no time limit for GISA, so every license is read; the API keeps its budgets
     # (customer decision 03.12.2026, REQ-INT-013, SCRUM-100).
     checks = run_checks(partner, without_budget=("GISA",) if channel == CheckRequest.CHANNEL_WEB else ())
-    check_request = store_check_request(user, partner, reference, checks, received_at, channel, token)
+    # Compared in the database only, so they add no source call and no wait (REQ-FUNC-080, REQ-PERF-002).
+    findings = person_findings(partner, checks)
+    check_request = store_check_request(user, partner, reference, checks, received_at, channel, token, findings)
     # Response shape of SRS Appendix B (REQ-FUNC-045); only the checks implemented so far are listed.
     body = check_request.to_json()
     body["disclaimer"] = str(DISCLAIMER)  # REQ-FUNC-048
@@ -282,7 +285,7 @@ def api_delete_check(request, request_id):
     return HttpResponse(status=204)
 
 
-def store_check_request(user, partner, reference, checks, received_at, channel, token=None):
+def store_check_request(user, partner, reference, checks, received_at, channel, token=None, findings=()):
     """Store the request with all its results, or nothing (REQ-REL-004, REQ-FUNC-041).
 
     A database error propagates, so the caller answers with 500 and no partial record remains. The sources
@@ -305,6 +308,8 @@ def store_check_request(user, partner, reference, checks, received_at, channel, 
             completed_at=utc_now(),
             # Stored, not worked out on every read, so the evidence never changes (REQ-FUNC-047, REQ-FUNC-051).
             all_checks_passed=all_checks_passed([result.to_json() for result in checks]),
+            # Next to the summary, never part of it (REQ-FUNC-082).
+            findings=list(findings),
         )
         CheckRequestResult.objects.bulk_create(
             CheckRequestResult(

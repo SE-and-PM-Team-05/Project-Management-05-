@@ -4,7 +4,7 @@ from django.http import HttpResponseNotAllowed
 from django.shortcuts import redirect
 from django.urls import path
 
-from .models import FakeCompany, SyncLog
+from .models import FakeCompany, ListedCompanyPerson, SyncLog
 from .sync import sync_bmf
 
 # There is on purpose no admin for CheckRequest and CheckRequestResult: the Super Admin never sees the content of
@@ -26,8 +26,16 @@ class ReadOnlyAdmin(admin.ModelAdmin):
 
 @admin.register(FakeCompany)
 class FakeCompanyAdmin(ReadOnlyAdmin):
-    list_display = ["name", "vat_number", "company_register_number", "date_listed"]
+    list_display = ["name", "vat_number", "company_register_number", "date_listed", "is_person"]
     search_fields = ["name", "vat_number", "company_register_number"]
+
+
+@admin.register(ListedCompanyPerson)
+class ListedCompanyPersonAdmin(ReadOnlyAdmin):
+    """The people of the listed companies, from their Firmenbuch extracts (REQ-FUNC-080)."""
+
+    list_display = ["name", "role", "company_register_number"]
+    search_fields = ["name", "company_register_number"]
 
 
 @admin.register(SyncLog)

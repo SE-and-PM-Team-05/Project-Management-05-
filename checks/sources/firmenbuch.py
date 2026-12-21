@@ -33,7 +33,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from ..names import names_match
-from ..results import AMBIGUOUS_MATCH, FALSE, NO_DETAILS_FOUND, TRUE, utc_now
+from ..results import AMBIGUOUS_MATCH, FALSE, NO_DETAILS_FOUND, TRUE, Person, utc_now
 from .base import SourceAdapter
 from .bmf import is_austrian, normalize_fn
 from .http import SourceUnavailable, post_within_budget
@@ -59,6 +59,10 @@ VIENNA = ZoneInfo("Europe/Vienna")
 # The service's own fault texts (live answers, SCRUM-80) for an FN it doesn't know and for one that can't exist
 # (wrong check letter or too many digits). Both mean "not in the register" for a lookup by FN.
 FN_NOT_FOUND_FAULTS = ("Firmenbuchnummer existiert nicht", "Firmenbuchnummer ist ungültig")
+
+
+# Key under which _extract keeps the people of an extract until the result is built; never in the details.
+PEOPLE = "_people"
 
 
 class FnNotInRegister(Exception):
@@ -223,6 +227,43 @@ def parse_extract(answer, fn):
     return details
 
 
+def _person_name(person):
+    """The name of a natural person (PER with its current PE_DKZ02); "" for a company, e.g. a GmbH as shareholder."""
+    names = _current(_children(person, "PE_DKZ02"))
+    if not names:
+        return ""
+    entry = names[0]
+    first, last = _text(_child(entry, "VORNAME")), _text(_child(entry, "NACHNAME"))
+    if not (first or last or _text(_child(entry, "GEBURTSDATUM"))):
+        return ""  # only a BEZEICHNUNG: a legal person
+    return _text(_child(entry, "NAME_FORMATIERT")) or " ".join(p for p in (first, last) if p)
+
+
+def _value(element, name):
+    """An attribute of `element`, else the text of its child with that name (both forms are read)."""
+    return (_attribute(element, name) or _text(_child(element, name))).strip()
+
+
+def parse_people(answer):
+    """The natural persons with a current function in an AUSZUG_V2_RESPONSE, as Person entries (REQ-FUNC-080).
+
+    Each function (FUN) names its person by PNR and its role by FKENTEXT, e.g. "Geschäftsführer/in"; the person
+    (PER with the same PNR) has the name. Only current functions of natural persons are read; dates of birth are
+    never read (REQ-COMP-001). Every function is kept (managers, shareholders, partners, board members, …): the
+    role in the finding says which one it is.
+    """
+    persons = {_value(p, "PNR"): _person_name(p) for p in _children(answer, "PER")}
+    people = []
+    for function in _children(answer, "FUN"):
+        if not _is_current(function):
+            continue
+        name = persons.get(_value(function, "PNR"), "")
+        role = _value(function, "FKENTEXT") or _value(function, "FKEN")
+        if name and Person(name, role) not in people:
+            people.append(Person(name, role))
+    return people
+
+
 def parse_search(answer):
     """The hits of a SUCHEFIRMARESPONSE: companyRegisterNumber, registeredName and legalForm of each."""
     return [
@@ -248,6 +289,18 @@ def candidate(details):
 
 def today_in_vienna():
     return datetime.now(VIENNA).date().isoformat()
+
+
+def read_people(fn, key, deadline):
+    """The people of the company with this FN, or None if the FN isn't in the register (REQ-FUNC-080).
+
+    Used by the sync of the listed companies' people (checks/sync.py). Raises SourceUnavailable like a check.
+    """
+    try:
+        answer, _ = _call(build_extract_request(fn, today_in_vienna()), "AUSZUG_V2_RESPONSE", key, deadline)
+    except FnNotInRegister:
+        return None
+    return parse_people(answer)
 
 
 class FirmenbuchAdapter(SourceAdapter):
@@ -284,7 +337,11 @@ class FirmenbuchAdapter(SourceAdapter):
             answer, queried_at = _call(request, "AUSZUG_V2_RESPONSE", key, deadline)
         except FnNotInRegister:
             return None, utc_now()
-        return parse_extract(answer, fn), queried_at
+        details = parse_extract(answer, fn)
+        if details is not None:
+            # Kept apart from the details until the result is built (_with_people); never stored as they are.
+            details[PEOPLE] = parse_people(answer)
+        return details, queried_at
 
     def _read_extracts(self, hits, key, deadline):
         """The extract details of every hit, read at the same time, in the order of `hits` (companies the register
@@ -321,7 +378,7 @@ class FirmenbuchAdapter(SourceAdapter):
             return self.result("inCompanyRegister", FALSE, queried_at)
         details["matchedBy"] = "companyRegisterNumber"
         value = TRUE if details["status"] == "active" else FALSE
-        return self.result("inCompanyRegister", value, queried_at, details=details)
+        return self._with_people(value, queried_at, details)
 
     def _by_name(self, partner, key, deadline):
         name, matched_by = (partner.vies_name, "viesName") if partner.vies_name else (partner.company_name, "name")
@@ -354,4 +411,9 @@ class FirmenbuchAdapter(SourceAdapter):
             candidates = [candidate(d) for d in active]
             return self.unknown("inCompanyRegister", AMBIGUOUS_MATCH, queried_at, {"candidates": candidates})
         details = {**active[0], "matchedBy": matched_by}
-        return self.result("inCompanyRegister", TRUE, queried_at, details=details)
+        return self._with_people(TRUE, queried_at, details)
+
+    def _with_people(self, value, queried_at, details):
+        """The result for one company found, with the people of its extract for the risk findings (REQ-FUNC-080)."""
+        people = details.pop(PEOPLE, [])
+        return self.result("inCompanyRegister", value, queried_at, details=details, people=people)

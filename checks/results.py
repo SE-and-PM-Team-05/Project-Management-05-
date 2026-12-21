@@ -48,6 +48,14 @@ class Partner:
 
 
 @dataclass(frozen=True)
+class Person:
+    """A person behind a company, as a register names them: e.g. ("Max Muster", "Geschäftsführer/in")."""
+
+    name: str
+    role: str
+
+
+@dataclass(frozen=True)
 class CheckResult:
     """One entry of the "checks" list in the response (SRS Appendix B)."""
 
@@ -59,6 +67,9 @@ class CheckResult:
     details: dict = field(default_factory=dict)
     # Only list-based sources set it: True when the synced list is older than 48 h (REQ-FUNC-073).
     stale: bool | None = None
+    # People behind the partner that the source found, as Person entries, for the risk findings (REQ-FUNC-080).
+    # Never part of the response or the stored result: only the people of a finding are kept (REQ-COMP-001).
+    people: tuple = ()
 
     def to_json(self):
         data = {"check": self.check, "result": self.result}
