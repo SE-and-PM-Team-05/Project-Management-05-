@@ -5,6 +5,7 @@ namespace. Real answers recorded on 02.12.2026 (SCRUM-80) are in tests/fixtures/
 there for what was removed.
 """
 
+import threading
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -107,10 +108,48 @@ def run(partner, *responses):
     return result, post
 
 
+def request_fields(data):
+    """A SOAP request body as (root element's name, {local name: text} of its fields)."""
+    request = ET.fromstring(data)[0][0]
+    return request.tag, {child.tag.rsplit("}", 1)[1]: child.text or "" for child in request}
+
+
 def sent(post, call=0):
     """The SOAP request of one call, as {local name: text} of its fields, and the root element's name."""
-    request = ET.fromstring(post.call_args_list[call].kwargs["data"])[0][0]
-    return request.tag, {child.tag.rsplit("}", 1)[1]: child.text or "" for child in request}
+    return request_fields(post.call_args_list[call].kwargs["data"])
+
+
+def name_search(search_answer, extracts, delays=None):
+    """A stand-in for requests.post for a name search: the search answer, then each extract by the FN asked for.
+
+    A name search reads its extracts at the same time (SCRUM-109), so their order isn't fixed and the answers can't
+    be given as a list in call order. `extracts` maps an FN to its answer, or to a list of answers (an exception is
+    raised) used one per call, e.g. a timeout and then the extract for the retry. `delays` maps an FN to the
+    seconds its answer takes.
+    """
+    queues = {fn: list(answer) if isinstance(answer, list) else [answer] for fn, answer in extracts.items()}
+    delays = delays or {}
+    lock = threading.Lock()
+
+    def post(url, **kwargs):
+        tag, fields = request_fields(kwargs["data"])
+        if tag == f"{{{SEARCH_NS}}}SUCHEFIRMAREQUEST":
+            return search_answer
+        time.sleep(delays.get(fields["FNR"], 0))
+        with lock:
+            answer = queues[fields["FNR"]].pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    return post
+
+
+def run_name_search(partner, search_answer, extracts, delays=None):
+    post = name_search(search_answer, extracts, delays)
+    with mock.patch("checks.sources.http.requests.post", side_effect=post) as mocked:
+        [result] = FirmenbuchAdapter().run(partner, time.monotonic() + 8)
+    return result, mocked
 
 
 BY_FN = Partner(vat_number="ATU12345678", company_register_number="123456a")
@@ -191,24 +230,26 @@ TWO_HITS = (("123456a", "Muster Bau GmbH", "Wien"), ("654321b", "Muster-Bau G.m.
 def test_req_func_035_several_matches_are_narrowed_by_the_vies_postcode():
     """REQ-FUNC-035: several matches are narrowed by the postcode VIES returned, read from each extract."""
     graz = extract("654321b", "Muster-Bau G.m.b.H.", postcode="8010", town="Graz")
-    result, post = run(BY_VIES_NAME, search(*TWO_HITS), extract(), graz)
+    result, post = run_name_search(BY_VIES_NAME, search(*TWO_HITS), {"123456a": extract(), "654321b": graz})
     assert result.result == TRUE
     assert result.details["companyRegisterNumber"] == "123456a"
-    assert [sent(post, n)[1]["FNR"] for n in (1, 2)] == ["123456a", "654321b"]
+    assert sorted(sent(post, n)[1]["FNR"] for n in (1, 2)) == ["123456a", "654321b"]
 
 
 def test_req_func_035_postcode_is_ignored_if_no_match_has_it():
     """REQ-FUNC-035: if no match has the VIES postcode, all matches are kept (here: ambiguous)."""
     partner = Partner(vat_number="ATU12345678", vies_name="Muster Bau GmbH", vies_address="Ring 2\n5020 Salzburg")
     graz = extract("654321b", "Muster-Bau G.m.b.H.", postcode="8010", town="Graz")
-    result, _ = run(partner, search(*TWO_HITS), extract(), graz)
+    result, _ = run_name_search(partner, search(*TWO_HITS), {"123456a": extract(), "654321b": graz})
     assert (result.result, result.reason) == (UNKNOWN, AMBIGUOUS_MATCH)
 
 
 def test_req_func_035_several_matches_left_are_ambiguous_with_candidates():
-    """REQ-FUNC-035: several active matches left after the postcode → UNKNOWN / AMBIGUOUS_MATCH with candidates."""
+    """REQ-FUNC-035: several active matches left after the postcode → UNKNOWN / AMBIGUOUS_MATCH with candidates,
+    in the order of the search even when a later extract is read first."""
     second = extract("654321b", "Muster-Bau G.m.b.H.")
-    result, _ = run(BY_VIES_NAME, search(*TWO_HITS), extract(), second)
+    extracts = {"123456a": extract(), "654321b": second}
+    result, _ = run_name_search(BY_VIES_NAME, search(*TWO_HITS), extracts, delays={"123456a": 0.3})
     assert (result.result, result.reason) == (UNKNOWN, AMBIGUOUS_MATCH)
     assert result.details == {
         "candidates": [
@@ -221,7 +262,7 @@ def test_req_func_035_several_matches_left_are_ambiguous_with_candidates():
 def test_req_func_035_deleted_matches_are_left_out():
     """REQ-FUNC-035: of two matches with the same postcode, the one active match → TRUE."""
     deleted = extract("654321b", "Muster-Bau G.m.b.H.", deleted=True)
-    result, _ = run(BY_VIES_NAME, search(*TWO_HITS), deleted, extract())
+    result, _ = run_name_search(BY_VIES_NAME, search(*TWO_HITS), {"123456a": extract(), "654321b": deleted})
     assert result.result == TRUE
     assert result.details["companyRegisterNumber"] == "123456a"
 
@@ -253,7 +294,7 @@ def test_req_func_035_given_address_does_not_narrow_matches():
     """REQ-FUNC-035: only the postcode VIES returned narrows matches, not the one of the given address."""
     partner = Partner(vat_number="ATU12345678", vies_name="Muster Bau GmbH", address="Hauptstraße 1, 1010 Wien")
     graz = extract("654321b", "Muster-Bau G.m.b.H.", postcode="8010", town="Graz")
-    result, _ = run(partner, search(*TWO_HITS), extract(), graz)
+    result, _ = run_name_search(partner, search(*TWO_HITS), {"123456a": extract(), "654321b": graz})
     assert (result.result, result.reason) == (UNKNOWN, AMBIGUOUS_MATCH)
 
 
@@ -265,7 +306,62 @@ def test_req_func_035_search_hit_without_a_company_in_its_extract_is_never_false
 
 def test_req_int_013_timeout_on_a_later_extract_is_source_unavailable():
     """REQ-INT-013: the 2nd extract timing out → SOURCE_UNAVAILABLE, not a result from half of the matches."""
-    result, _ = run(BY_VIES_NAME, search(*TWO_HITS), extract(), requests.Timeout(), requests.Timeout())
+    extracts = {"123456a": extract(), "654321b": [requests.Timeout(), requests.Timeout()]}
+    result, _ = run_name_search(BY_VIES_NAME, search(*TWO_HITS), extracts)
+    assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "TIMEOUT"})
+
+
+FIVE_HITS = [(f"{n}00000a", "Muster Bau GmbH", "Wien") for n in range(1, MAX_EXTRACTS + 1)]
+
+
+def test_req_int_013_five_extracts_of_2_s_each_are_read_within_the_budget():
+    """REQ-INT-013, REQ-PERF-001, REQ-FUNC-035: five hits whose extracts take about 2 s each finish within the 8 s
+    budget (SCRUM-109); read one after another they would take 10 s."""
+    # Four deleted companies and one active one, so the answer is TRUE only if all five extracts were read.
+    extracts = {fn: extract(fn, deleted=fn != "300000a") for fn, _, _ in FIVE_HITS}
+    delays = dict.fromkeys(extracts, 2.0)
+    started = time.monotonic()
+    result, post = run_name_search(BY_VIES_NAME, search(*FIVE_HITS), extracts, delays)
+    assert time.monotonic() - started < 4
+    assert result.result == TRUE
+    assert result.details["companyRegisterNumber"] == "300000a"
+    assert post.call_count == 1 + MAX_EXTRACTS
+
+
+def test_req_rel_003_each_extract_has_its_own_retry():
+    """REQ-REL-003: an extract that times out is asked for again on its own, and the name search still gives TRUE."""
+    deleted = extract("654321b", "Muster-Bau G.m.b.H.", deleted=True)
+    extracts = {"123456a": extract(), "654321b": [requests.Timeout(), deleted]}
+    result, post = run_name_search(BY_VIES_NAME, search(*TWO_HITS), extracts)
+    assert result.result == TRUE
+    assert result.details["companyRegisterNumber"] == "123456a"
+    assert post.call_count == 1 + 2 + 1  # the search, both extracts, the one retry
+
+
+def test_req_int_013_an_extract_still_running_at_the_deadline_is_source_unavailable():
+    """REQ-INT-013, REQ-REL-003: if one extract isn't there by the deadline, the check ends then as UNKNOWN /
+    SOURCE_UNAVAILABLE / TIMEOUT, and the extract that did arrive doesn't make it TRUE."""
+    extracts = {"123456a": extract(), "654321b": extract("654321b", "Muster-Bau G.m.b.H.", deleted=True)}
+    answer = name_search(search(*TWO_HITS), extracts)
+    release = threading.Event()
+
+    def post(url, **kwargs):
+        if request_fields(kwargs["data"])[1].get("FNR") == "654321b":
+            release.wait(5)  # this extract only arrives after the check has ended
+        return answer(url, **kwargs)
+
+    started = time.monotonic()
+    try:
+        with mock.patch("checks.sources.http.requests.post", side_effect=post):
+            [result] = FirmenbuchAdapter().run(BY_VIES_NAME, time.monotonic() + 0.5)
+        elapsed = time.monotonic() - started
+    finally:
+        # Let the late call end, so it can't log into a later test.
+        release.set()
+        for thread in threading.enumerate():
+            if thread.name.startswith("firmenbuch"):
+                thread.join(2)
+    assert elapsed < 1.2
     assert (result.result, result.reason, result.details) == (UNKNOWN, SOURCE_UNAVAILABLE, {"error": "TIMEOUT"})
 
 

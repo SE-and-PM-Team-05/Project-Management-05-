@@ -5,9 +5,10 @@ The Firmenbuch HVD web service (SOAP) can't be searched by VAT number, only by F
 
 - FN given: the extract for that FN (AUSZUG_V2_). Active → TRUE; deleted, not found or not a valid FN → FALSE.
 - No FN: a name search (SUCHEFIRMA) with the name VIES returned, else the given company name, then the
-  extract of each match. Several matches are narrowed by the postcode VIES returned. Exactly one active
-  match → TRUE; several → UNKNOWN / AMBIGUOUS_MATCH; none or only deleted ones → UNKNOWN / NO_DETAILS_FOUND.
-  A name search never gives FALSE.
+  extract of each match, all read at the same time (SCRUM-109). Several matches are narrowed by the postcode
+  VIES returned. Exactly one active match → TRUE; several → UNKNOWN / AMBIGUOUS_MATCH; none or only deleted
+  ones → UNKNOWN / NO_DETAILS_FOUND. A name search never gives FALSE. If one extract can't be read before the
+  deadline, the whole check is UNKNOWN / SOURCE_UNAVAILABLE: a partial set of extracts never gives TRUE.
 
 Request and response format follow the service's WSDL (fbw.wsdl): elementFormDefault and
 attributeFormDefault are "qualified", so children and attributes are in the operation's namespace.
@@ -21,10 +22,13 @@ answered with a SOAP fault (HTTP 500) saying so. Any other fault or unexpected a
 `statusText` (e.g. liquidation) isn't filled yet.
 """
 
+import contextvars
 import logging
 import os
 import re
+import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -46,8 +50,9 @@ HEADERS = {"Content-Type": "text/xml; charset=utf-8", "SOAPAction": '""'}
 EXTRACT_SCOPE = "Kurzinformation"
 # Search in current company names only.
 SEARCH_SCOPE = "1"
-# A name search reads the extract of each match (status, postcode); more matches than this are reported as
-# AMBIGUOUS_MATCH right away, so the check stays within its 8 s budget (REQ-INT-013).
+# A name search reads the extract of each match (status, postcode), all at once, so this is also the most calls
+# in flight for one check. More matches than this are reported as AMBIGUOUS_MATCH right away, so the check
+# stays within its 8 s budget (REQ-INT-013).
 MAX_EXTRACTS = 5
 # The register is Austrian, so the extract's reference day is today in Vienna.
 VIENNA = ZoneInfo("Europe/Vienna")
@@ -281,6 +286,34 @@ class FirmenbuchAdapter(SourceAdapter):
             return None, utc_now()
         return parse_extract(answer, fn), queried_at
 
+    def _read_extracts(self, hits, key, deadline):
+        """The extract details of every hit, read at the same time, in the order of `hits` (companies the register
+        doesn't know are left out); and the time of the last answer.
+
+        Each call keeps its own retry and the deadline (post_within_budget). Raises SourceUnavailable if one
+        extract can't be read before `deadline`, so a partial set never decides the result (REQ-REL-003).
+        """
+        pool = ThreadPoolExecutor(max_workers=len(hits), thread_name_prefix="firmenbuch")
+        try:
+            # Each call runs in its own copy of this thread's context, so the request ID reaches its log lines
+            # (REQ-OBS-001).
+            futures = [
+                pool.submit(contextvars.copy_context().run, self._extract, hit["companyRegisterNumber"], key, deadline)
+                for hit in hits
+            ]
+            # FIRST_EXCEPTION: one extract that can't be read makes the set unusable, so stop waiting for the others.
+            _, pending = wait(futures, timeout=max(deadline - time.monotonic(), 0), return_when=FIRST_EXCEPTION)
+        finally:
+            # Calls still running end by the deadline on their own; the ones not started yet are dropped.
+            pool.shutdown(wait=False, cancel_futures=True)
+        for future in futures:
+            if future.done() and future.exception() is not None:
+                raise future.exception()  # e.g. SourceUnavailable("TIMEOUT"), the first one in the order of the hits
+        if pending:
+            raise SourceUnavailable("TIMEOUT")
+        answers = [future.result() for future in futures]
+        return [details for details, _ in answers if details is not None], max(at for _, at in answers)
+
     def _by_fn(self, fn, key, deadline):
         details, queried_at = self._extract(fn, key, deadline)
         if details is None:
@@ -305,12 +338,9 @@ class FirmenbuchAdapter(SourceAdapter):
             candidates = [candidate(h) for h in hits]
             return self.unknown("inCompanyRegister", AMBIGUOUS_MATCH, queried_at, {"candidates": candidates})
 
-        # Each match's extract gives its status and postcode (the search result has neither).
-        found = []
-        for hit in hits:
-            details, queried_at = self._extract(hit["companyRegisterNumber"], key, deadline)
-            if details is not None:
-                found.append(details)
+        # Each match's extract gives its status and postcode (the search result has neither); read all at once, so
+        # a large name search still fits the budget (SCRUM-109).
+        found, queried_at = self._read_extracts(hits, key, deadline)
         # Several matches: keep those with the postcode VIES returned, unless none has it (REQ-FUNC-035).
         postcode = postcode_of(partner.vies_address)
         if len(found) > 1 and postcode:
