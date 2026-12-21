@@ -6,6 +6,18 @@ REQ-INT-010). Newest first. README.md, "API", explains each route and links the 
 Until the MVP demo (17.12.2026) the API was in development: the 0.x versions below were assigned afterwards, one per
 sprint, and list the changes a client would notice, with the pull requests (#) that made them.
 
+## 1.1.0 – Sprint 5 (17.12.2026–14.01.2027)
+
+### Added
+
+- `findings` in the answer of `POST /api/v1/checks` and `GET /api/v1/checks/{id}` (SCRUM-39, REQ-FUNC-080,
+  REQ-FUNC-082): people behind the partner (Firmenbuch managers and shareholders, GISA license holders) who are also
+  linked to a company on the BMF list of sham companies, each with name, role and evidence. Separate from `checks`,
+  never a score and never part of `allChecksPassed`. `[]` when none were found; missing on requests stored before.
+  Matched by name only (`evidence.matchedBy: "name"`), so a person decides whether it is the same person.
+
+Adding a field is backwards compatible (REQ-CM-002).
+
 ## 1.0.0 – MVP demo (17.12.2026)
 
 Customer decision at the Sprint 3 review, 03.12.2026 (SCRUM-100, SRS v2.16):

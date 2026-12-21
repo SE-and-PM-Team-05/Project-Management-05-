@@ -54,6 +54,34 @@ A deleted company's short extract has no address and no legal form, so those key
 answer (`SUCHEFIRMARESPONSE/ERGEBNIS`) gives `FNR` (with leading zeros, e.g. `088983h`), `NAME`, `SITZ`,
 `RECHTSFORM` and `STATUS` (`gelöscht` or empty), but no postcode.
 
+## People (person-based risk findings, SCRUM-39)
+
+The same short extract also lists the company's functions (`FUN`) and persons (`PER`). `parse_people` in
+`checks/sources/firmenbuch.py` reads them for the risk findings (REQ-FUNC-080, `checks/findings.py`):
+
+| Firmenbuch field | Used for |
+|---|---|
+| `FUN` with `PNR`, `FKENTEXT` (e.g. `Geschäftsführer/in`), else `FKEN` | the role; only current functions (not `AUFRECHT="false"`) |
+| `PER` with the same `PNR`, current `PE_DKZ02`: `NAME_FORMATIERT`, else `VORNAME` + `NACHNAME` | the name; a `PER` with only a `BEZEICHNUNG` is a company (e.g. a GmbH as shareholder) and left out |
+
+`PNR` and `FKENTEXT` are read as attributes or as child elements. The date of birth (`GEBURTSDATUM`) is never read
+or stored (REQ-COMP-001). The people of the partner reach the findings, but never the check's `details` or the
+stored result; only the people of a finding are stored with the request.
+
+Used twice:
+
+1. **Partner:** the extract the check reads anyway (by FN, or the one active match of a name search), so the
+   findings add no call. An `AMBIGUOUS_MATCH` gives no people.
+2. **Listed companies:** `python manage.py sync_listed_people` reads the extract of every company on the BMF list
+   with an FN, once a day after the BMF import, 5 at a time with 15 s per call including the retry
+   (`checks/sync.py`). That is about 1,100 extracts a day; check this against the terms of use of the interface
+   (open point below).
+
+**To confirm with the operator's key:** the recorded extract `tests/fixtures/firmenbuch/extract_active_88983h.xml`
+had its `FUN` and `PER` entries removed, so the tests use made-up entries in the shape described above. Run one live
+extract of a GmbH (e.g. `python manage.py shell` → `read_people("88983h", api_key(), time.monotonic() + 8)`) and
+check that managers and shareholders come back with their roles; adjust `parse_people` if the names differ.
+
 ## Error cases
 
 | Case | Result |
@@ -87,5 +115,7 @@ parallel reading is still to be done with the operator's key (SCRUM-109).
 ## Open points
 
 - `statusText` (e.g. a company in liquidation) isn't filled yet.
+- `FUN`/`PER` field names of the people (SCRUM-39) still to be confirmed with a live extract (see above).
+- About 1,100 extracts a day for the people of the listed companies: confirm this is within the interface's terms.
 - Terms of use of the IWG/HVD interface (attribution, limits) are still to be reviewed and noted here
   (REQ-COMP-004).

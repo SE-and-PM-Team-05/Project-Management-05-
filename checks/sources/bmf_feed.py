@@ -24,6 +24,8 @@ _VAT = re.compile(r"UID-NR:" + _TAGS + r"(ATU[0-9A-Z\-]+)")
 _FN = re.compile(r"Firmenbuch-Nr:" + _TAGS + r"([0-9]+[a-zA-Z])\b")
 _ADDRESS = re.compile(r"Anschrift:" + _TAGS + r"<strong>(.*?)</strong>", re.DOTALL)
 _DATE_LISTED = re.compile(r"Veröffentlichung:" + _TAGS + r"(\d{2}\.\d{2}\.\d{4})")
+# Only listed persons (sole traders) have a date of birth; it marks them, but is never read (REQ-COMP-001).
+_PERSON = re.compile(r"Geb\.\s*Datum:")
 # lastBuildDate is a date such as "04 Nov 2026"; a weekday or a time around it is ignored.
 _BUILD_DATE = re.compile(r"(\d{1,2}) ([A-Za-z]{3}) (\d{4})")
 _MONTHS = {name: number for number, name in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
@@ -46,6 +48,7 @@ class FeedEntry:
     company_register_number: str
     address: str
     date_listed: date
+    is_person: bool = False
 
 
 @dataclass(frozen=True)
@@ -111,6 +114,7 @@ def _parse_item(item, number):
         company_register_number=fn.group(1).lower() if fn else "",
         address=_clean(address.group(1)) if address else "",
         date_listed=listed,
+        is_person=bool(_PERSON.search(description)),
     )
 
 

@@ -12,7 +12,7 @@ from .bmf_samples import COMPANY, SAMPLE, feed, item
 
 
 def test_reads_every_entry_with_the_fields_the_check_needs():
-    """Verifies REQ-FUNC-070, REQ-FUNC-033."""
+    """Verifies REQ-FUNC-070, REQ-FUNC-033, REQ-FUNC-080."""
     result = bmf_feed.parse(SAMPLE)
 
     assert result.build_date == date(2026, 11, 4)
@@ -30,6 +30,8 @@ def test_reads_every_entry_with_the_fields_the_check_needs():
             company_register_number="",
             address="Gasse 2/3, 8010 Graz",
             date_listed=date(2026, 10, 15),
+            # Only persons have a date of birth in the feed; it marks them for REQ-FUNC-080 and isn't kept.
+            is_person=True,
         ),
     ]
 

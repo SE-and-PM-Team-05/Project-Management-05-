@@ -91,6 +91,13 @@ One GISA entry (`Gewerbe`, with its own GISA number) is one license.
 A person's name is written as GISA has it: titles, first name, family name, then post-nominal titles after a
 comma (`Ing. Maria Muster, BSc`).
 
+## People for the risk findings (SCRUM-39)
+
+The responsible person of each license (above) also goes to the person-based risk findings (REQ-FUNC-080,
+`checks/findings.py`), with GISA's role: `gewerberechtliche/r Geschäftsführer/in` for a current manager,
+`Gewerbeinhaber/in` for a natural person who holds the license and exercises it. Only from a search by FN: licenses
+found by name may belong to another company, so their people are dropped. No extra call is made.
+
 ## Error cases
 
 Every case below is UNKNOWN / SOURCE_UNAVAILABLE with `details.error` (never FALSE), so a GISA failure can

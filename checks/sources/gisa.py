@@ -42,7 +42,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from ..names import names_match
-from ..results import AMBIGUOUS_MATCH, FALSE, NO_DETAILS_FOUND, TRUE
+from ..results import AMBIGUOUS_MATCH, FALSE, NO_DETAILS_FOUND, TRUE, Person
 from .base import SourceAdapter
 from .bmf import is_austrian, normalize_fn
 from .http import SourceUnavailable, post_within_budget
@@ -227,19 +227,33 @@ def _person_name(person):
     return f"{name}, {after}" if name and after else name
 
 
-def responsible_person(gewerbe, today):
+# Roles of the responsible person, as GISA's terms, for the risk findings (REQ-FUNC-080).
+MANAGER_ROLE = "gewerberechtliche/r Geschäftsführer/in"
+HOLDER_ROLE = "Gewerbeinhaber/in"
+# Key under which _read_licenses keeps a license's responsible Person until the result is built.
+RESPONSIBLE = "_responsible"
+
+
+def responsible(gewerbe, today):
     """The first manager whose appointment hasn't ended; without one, the holder if it is a natural person.
 
-    All managers are looked at, the current one and those under Historie, in any order, so a former manager
-    listed first never hides the current one.
+    Returned as a Person with GISA's role, or None. All managers are looked at, the current one and those under
+    Historie, in any order, so a former manager listed first never hides the current one.
     """
     data = _child(gewerbe, "GeschaeftsfuehrerDaten")
     managers = _children(data, "Geschaeftsfuehrer") + _children(_child(data, "Historie"), "Geschaeftsfuehrer")
     for manager in managers:
         name = _person_name(_child(manager, "NatPerson"))
         if name and not _has_ended(manager, today):
-            return name
-    return _person_name(_child(gewerbe, "InhaberDaten", "Inhaber", "NatPerson"))
+            return Person(name, MANAGER_ROLE)
+    name = _person_name(_child(gewerbe, "InhaberDaten", "Inhaber", "NatPerson"))
+    return Person(name, HOLDER_ROLE) if name else None
+
+
+def responsible_person(gewerbe, today):
+    """The name of the responsible person (see `responsible`), or ""."""
+    person = responsible(gewerbe, today)
+    return person.name if person else ""
 
 
 ACTIVE, ENDED, DORMANT = "active", "ended", "dormant"
@@ -273,6 +287,16 @@ def parse_details(result, today):
     }
     # Empty values are left out (register-result-details.md).
     return {key: value for key, value in entry.items() if value}
+
+
+def split_people(licenses):
+    """Take the responsible people out of the license entries; return them once each, in the order found."""
+    people = []
+    for entry in licenses:
+        person = entry.pop(RESPONSIBLE, None)
+        if person and person not in people:
+            people.append(person)
+    return people
 
 
 def holder(hit):
@@ -367,7 +391,13 @@ class GisaAdapter(SourceAdapter):
                     raise OutOfTime from error  # the check's deadline cut the call short, not GISA
                 raise
             entry = parse_details(result, today)
-            return (entry | (holder(hit) if with_holder else {}) if entry else None), answered_at
+            if entry:
+                entry |= holder(hit) if with_holder else {}
+                person = responsible(_child(result, "Gewerbe"), today)
+                if person:
+                    # Kept apart from the details until the result is built (split_people); never stored as it is.
+                    entry[RESPONSIBLE] = person
+            return entry, answered_at
 
         pool = ThreadPoolExecutor(max_workers=PARALLEL_DETAILS, thread_name_prefix="gisa")
         try:
@@ -407,9 +437,10 @@ class GisaAdapter(SourceAdapter):
             # to check, but never a TRUE or FALSE from a partial list.
             details = {"matchedBy": "companyRegisterNumber", "licenses": [search_entry(h) for h in hits]}
             return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at, details)
+        people = split_people(licenses)
         active = any(lic.get("status") == ACTIVE for lic in licenses)
         details = {"matchedBy": "companyRegisterNumber", "licenses": licenses}
-        return self.result(CHECK, TRUE if active else FALSE, answered_at, details=details)
+        return self.result(CHECK, TRUE if active else FALSE, answered_at, details=details, people=people)
 
     def _by_name(self, partner, key, deadline):
         name = partner.vies_name or partner.company_name
@@ -422,6 +453,9 @@ class GisaAdapter(SourceAdapter):
             # A name search never says "no licenses" (SRS UC-04, 5c).
             return self.unknown(CHECK, NO_DETAILS_FOUND, queried_at)
         licenses, answered_at = self._read_licenses(hits, key, deadline, with_holder=True)
+        if licenses is not None:
+            # Licenses found by name may belong to another company, so their people never reach a finding.
+            split_people(licenses)
         if licenses is None:
             licenses = [search_entry(h) | holder(h) for h in hits]
         if not licenses:

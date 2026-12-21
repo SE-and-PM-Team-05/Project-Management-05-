@@ -303,7 +303,8 @@ A push to `main` deploys only after CI is green: the `deploy` job in `.github/wo
 - **A much shorter list** is rejected on purpose, because it usually means a broken download. If BMF really did shorten the list, run `python manage.py sync_bmf --allow-shrink` once from your own machine against the Neon database, as in step 6.
 - **Settings:** the job sets placeholder values for `DJANGO_SECRET_KEY` and `KEYCLOAK_CLIENT_SECRET`, because `config/settings.py` refuses to load without them when debug is off; the import serves no web requests and logs nobody in. If a later change makes another setting required, add a placeholder to `sync-bmf.yml` too: `tests/test_sync_workflow.py` loads the settings with exactly the workflow's variables and fails otherwise.
 - **By hand:** the Super Admin can start a run at any time with **Start BMF sync now** on `/admin/` → Sync logs (REQ-FUNC-074). It is the same run as the daily job, without `--allow-shrink`, and adds its own row to the log.
-- **Locally**, `python manage.py sync_bmf` fills your own database with the real list.
+- **People of the listed companies** (SCRUM-39): after the BMF import the same workflow runs `python manage.py sync_listed_people`, also when the import failed. It reads the Firmenbuch extract of every listed company with an FN (about 1,100, 5 at a time, a few minutes) and stores the natural persons with a current function and their role, never their date of birth (`ListedCompanyPerson`, REQ-FUNC-080). It needs the repository secret `FIRMENBUCH_API_KEY` (the operator's JustizOnline key); without it the run fails with `NOT_CONFIGURED` and the findings only use the persons the BMF list names itself. An extract that can't be read keeps its people from the last good copy; if more than half can't be read, the run fails and nothing changes. Both runs write their own sync log row (`BMF` and `LISTED_PEOPLE`), and two failed runs in a row raise an alert (REQ-OBS-003). Listed companies without an FN can't be looked up (the Firmenbuch has no VAT search).
+- **Locally**, `python manage.py sync_bmf` fills your own database with the real list, and `python manage.py sync_listed_people` (with `FIRMENBUCH_API_KEY` set) the people of the listed companies.
 - GitHub only runs scheduled workflows from `main`, and it pauses them after 60 days without a commit in a public repository. Re-enable the workflow under Actions if that happens.
 
 ## API
@@ -378,6 +379,7 @@ Response (shortened):
     { "check": "nameMatchesVat", "result": "TRUE", "source": "VIES", "dataTimestamp": "2026-11-02T09:42:09Z",
       "details": { "registeredName": "MUSTER BAU GMBH" } }
   ],
+  "findings": [],
   "allChecksPassed": true,
   "disclaimer": "Informational only; …"
 }
@@ -388,6 +390,8 @@ Response (shortened):
 With `Accept: text/html` the same call returns a printable HTML page with every field of the JSON response (REQ-FUNC-046; template `templates/checks/result.html`). JSON stays the default, also for `Accept: */*`. Error responses are always JSON.
 
 `allChecksPassed` is a convenience summary, not a decision (REQ-FUNC-047). It is `true` only if every applicable check has its expected value: `TRUE`, except `listedAsFakeCompany`, where `FALSE` is expected. `NOT_APPLICABLE` checks and the informational `onHfuList` are ignored, and any `UNKNOWN` makes it `false`. The rule is `all_checks_passed` in `checks/results.py`. The value is stored with the request when it is created (`CheckRequest.all_checks_passed`, SCRUM-90), so a later change of the rule never changes what an old request shows (REQ-FUNC-051); requests stored before that have no stored value and show `–`. A list-based result from an out-of-date list (`stale: true`) still counts: it is the answer from the last good copy, and the `stale` flag next to it shows how old the list is (REQ-FUNC-073).
+
+`findings` lists the **person-based risk findings** (REQ-FUNC-080, SCRUM-39): people behind the partner who are also linked to a company on the BMF list of sham companies. The partner's people are the natural persons with a current function in its Firmenbuch extract (managers, shareholders, …) and the persons responsible for its GISA licenses, taken only when the register found the partner for sure (by FN, or one company by name in the Firmenbuch; never from an `AMBIGUOUS_MATCH` or a GISA search by name). They are compared with the people in the Firmenbuch extracts of the listed companies (synced daily, see [Daily BMF sync](#daily-bmf-sync)) and with the persons the BMF list names itself (sole traders). The partner's own entry on the list is left out; that is `listedAsFakeCompany`. Names are compared by `checks/people.py` (case, titles and word order ignored), so each finding says `"matchedBy": "name"`: you decide whether it is the same person. A finding names the person, their role at the partner (`role`, `roleSource`) and the evidence: the listed company, the person's role there (`linkedAs`, or `listedPerson`), where the link comes from (`linkSource`) and the time of that sync (`dataTimestamp`). Findings are **separate from the checks, never a score, and never change `allChecksPassed`** (REQ-FUNC-082). `[]` means none were found; requests stored before SCRUM-39 have no `findings`. The people of the partner are never stored, only those of a finding (REQ-COMP-001). The result page shows them under **Risk findings**.
 
 In the browser, Request Users start a check from **New check** in the menu (`/checks/new`, UC-05). The form has the same fields as the API body, goes through the same validation and check service (`run_and_store` in `checks/views.py`, REQ-FUNC-042) and then redirects to the stored request's detail page, so reloading it never runs the check again. It is stored with `channel` `web`. A check from the form has no time limit for GISA, so every license of a large builder is read (REQ-INT-013, SCRUM-100); after submit the form shows a "checking" message and disables the button until the result page loads (`static/js/check-form.js`).
 
@@ -602,6 +606,7 @@ erDiagram
         timestamp received_at
         timestamp completed_at
         bool all_checks_passed
+        json findings
     }
     CheckRequestResult {
         bigint id PK "immutable evidence"
@@ -622,6 +627,14 @@ erDiagram
         varchar vat_number
         text address
         date date_listed
+        bool is_person
+    }
+    ListedCompanyPerson {
+        bigint id PK
+        varchar company_register_number
+        varchar name
+        varchar normalized_name
+        varchar role
     }
     SyncLog {
         bigint id PK

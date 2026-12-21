@@ -57,6 +57,33 @@ of REQ-FUNC-050, so the page shows all of them, plus the requester's email while
   </tbody>
 </table></div>
 
+{% if "findings" in body %}
+{# REQ-FUNC-080, REQ-FUNC-082 (SCRUM-39): separate from the checks, never a score, not part of "All checks passed". #}
+<h2>{% translate "Risk findings" %}</h2>
+<p>{% translate "People behind the partner who are also linked to a company on the BMF list of sham companies. Not a score and not part of “All checks passed”. The match is by name only: check whether it is the same person." %}</p>
+{% if body.findings %}
+<div class="table-scroll"><table>
+  <thead>
+    <tr><th>{% translate "Person" %}</th><th>{% translate "Role at the partner" %}</th><th>{% translate "Listed company" %}</th><th>{% translate "Linked as" %}</th><th>{% translate "Matched by" %}</th><th>{% translate "Data timestamp (UTC)" %}</th></tr>
+  </thead>
+  <tbody>
+    {% for finding in body.findings %}
+    <tr>
+      <td>{{ finding.person }}</td>
+      <td>{{ finding.role|default:"–" }} ({{ finding.roleSource }})</td>
+      <td>{{ finding.evidence.listedCompany.name }}{% if finding.evidence.listedCompany.companyRegisterNumber %}, FN {{ finding.evidence.listedCompany.companyRegisterNumber }}{% endif %}{% if finding.evidence.listedCompany.vatNumber %}, {{ finding.evidence.listedCompany.vatNumber }}{% endif %}{% if finding.evidence.listedCompany.dateListed %}, {% translate "listed" %} {{ finding.evidence.listedCompany.dateListed }}{% endif %}</td>
+      <td>{% if finding.evidence.linkedAs == "listedPerson" %}{% translate "listed person" %}{% else %}{{ finding.evidence.linkedAs|default:"–" }}{% endif %} ({{ finding.evidence.linkSource }})</td>
+      <td>{{ finding.evidence.matchedBy }}</td>
+      <td>{{ finding.evidence.dataTimestamp }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p>{% translate "No findings." %}</p>
+{% endif %}
+{% endif %}
+
 <p><em>{{ body.disclaimer }}</em></p>
 
 {% if can_delete %}

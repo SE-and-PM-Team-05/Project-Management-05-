@@ -1326,3 +1326,43 @@ msgstr "Grundlegende Richtung (§ 25 Abs. 4 MedienG): Information über den Dien
 #: templates/checks/check_form.html
 msgid "(optional)"
 msgstr "(optional)"
+
+#: templates/checks/result.html
+msgid "Risk findings"
+msgstr "Risikohinweise"
+
+#: templates/checks/result.html
+msgid "People behind the partner who are also linked to a company on the BMF list of sham companies. Not a score and not part of “All checks passed”. The match is by name only: check whether it is the same person."
+msgstr "Personen hinter dem Partner, die auch mit einem Unternehmen auf der BMF-Liste der Scheinunternehmen verbunden sind. Keine Bewertung und nicht Teil von „Alle Prüfungen bestanden“. Der Abgleich erfolgt nur über den Namen: Prüfen Sie, ob es dieselbe Person ist."
+
+#: templates/checks/result.html
+msgid "Person"
+msgstr "Person"
+
+#: templates/checks/result.html
+msgid "Role at the partner"
+msgstr "Funktion beim Partner"
+
+#: templates/checks/result.html
+msgid "Listed company"
+msgstr "Gelistetes Unternehmen"
+
+#: templates/checks/result.html
+msgid "Linked as"
+msgstr "Verbunden als"
+
+#: templates/checks/result.html
+msgid "Matched by"
+msgstr "Abgeglichen über"
+
+#: templates/checks/result.html
+msgid "listed"
+msgstr "gelistet am"
+
+#: templates/checks/result.html
+msgid "listed person"
+msgstr "gelistete Person"
+
+#: templates/checks/result.html
+msgid "No findings."
+msgstr "Keine Hinweise."
